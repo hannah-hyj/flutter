@@ -1120,6 +1120,31 @@ Future<void> _runProfilerLoops() async {
     search.dispose();
   }
 
+  // R7. A smaller article: 100 paragraphs of 500 characters, all mounted.
+  // This is fewer paragraphs than the paragraph cache of the engine holds.
+  if (wanted('R7')) {
+    final SearchInPagePlugin search = makeSearch(variant);
+    await _mount(
+      _shell(
+        wrapScope(
+          plugins: <TextPlugin>[search],
+          variant: variant,
+          child: _column(100, _longParagraph),
+        ),
+      ),
+    );
+    search.query = 'fox';
+    await _loop('R7 article of 100 paragraphs, search query changes, common word', (int run) {
+      search.query = _commonQuery(run);
+    });
+    search.query = 'fox';
+    await _loop('R7 article of 100 paragraphs, next match', (int run) {
+      search.nextMatch();
+    });
+    await _unmount();
+    search.dispose();
+  }
+
   // M. By the number of matches: 300 and 1,000 matches spread over the 300
   // paragraphs of an article, and 1,000 matches in one paragraph. The query
   // is a different part of the planted word in every round, so every
