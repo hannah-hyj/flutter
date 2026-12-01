@@ -327,7 +327,7 @@ Every item points at a test, a measurement or an image.
 | S-12 | **Hover is per piece.** One range that another plugin split reports enter and exit three times | `hover: a link that another plugin splits` |
 | S-13 | **Selection needed a change in `RenderParagraph`** to survive a decoration. Without it, a highlight clears the user's selection | `H2` |
 | S-14 | **Option A has costs of its own**: a widget around every text, every text re-created when the first plugin is added (0.8 s for 10,000), and no decoration for a `RichText` that an app creates directly. **Option B cannot insert widgets** | [Section 7](#7-the-two-span-options-a-and-b) |
-| S-15 | **The document order is not known in a lifecycle callback.** The search plugin sorts later, on demand. When a text that arrives during a frame changes which match is active, the colors of the old and the new active match are stale for one frame (read from the code, not tested) | [Section 8](#8-the-lifecycle-at-build-time) |
+| S-15 | **The document order is not known in a lifecycle callback.** The search plugin sorts later, on demand. When a text that arrives during a frame changes which match is active, the colors of the old and the new active match are stale for one frame (`active_match_lag_test.dart`) | [Section 8](#8-the-lifecycle-at-build-time) |
 
 ### 2.3 Painter: pros
 
@@ -824,7 +824,7 @@ The port sorts all texts that have matches whenever the order is stale. The pain
 
 ### One frame of stale color for the active match
 
-This is read from the code of the port. **No test covers it, and it was not observed on screen.**
+This was first read from the code of the port, and then confirmed by a test, `examples/text_plugins/test/active_match_lag_test.dart`, in both options. The test reads the styles of the span that is laid out in each frame. It was not looked at on a screen. The same test on the painter branch shows the right color in the first frame.
 
 The decorations of a text are built in step 1, with the active match that the plugin knows at that moment. The active match is chosen in step 2, at the end of the frame. If it changes, the texts that are affected are decorated again in the next frame. So for one frame the new active match has the color of an ordinary match, and the old one still has the active color.
 
@@ -837,6 +837,17 @@ It happens when a change to the texts *during a frame* changes which match is ac
 | The text that holds the active match changes or is removed, and the match is gone | Yes: another match is chosen |
 | A text appears after the user pressed next or previous | No. The active match is pinned |
 | The user types a query, or presses next or previous | No delay. These happen between frames, and the plugin chooses the active match right away |
+
+What the test recorded, for Option A and Option B alike:
+
+| Situation | Span, the frame in which the text appears | Span, the next frame | Painter, the frame in which the text appears |
+| :-- | :-- | :-- | :-- |
+| A text with a match is inserted above the first match | New text: ordinary match. Old first match: still active | New text: active. Old first match: ordinary | New text: active. Old first match: ordinary |
+| The first text with a match appears while a query is set | Ordinary match | Active | Active |
+| A text appears after the user pressed next | Unchanged, as it should be | Unchanged | Not run |
+| The user types a query | Right in the next frame | | Not run |
+
+The rows of the table above that are about a text that changes or is removed were not tested.
 
 The painter prototype does not have this. Its callback runs when the text is in the tree, so it can choose the active match and give the text the right painter in the same frame.
 
