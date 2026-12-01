@@ -1726,7 +1726,7 @@ class RenderCustomBadgeText extends RenderBox with TextDelegateHostMixin {
   void performLayout() {
     _textPainter.layout(maxWidth: constraints.maxWidth);
     size = constraints.constrain(_textPainter.size);
-    didLayoutTextDelegates();
+    flushTextPluginCallbacksAfterLayout();
   }
 
   @override
@@ -1862,7 +1862,7 @@ class RenderLabeledColorBox extends RenderBox with TextDelegateHostMixin {
   @override
   void performLayout() {
     size = constraints.constrain(_boxSize);
-    didLayoutTextDelegates();
+    flushTextPluginCallbacksAfterLayout();
   }
 
   @override

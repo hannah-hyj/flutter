@@ -1068,7 +1068,7 @@ class RenderParagraph extends RenderBox
       _overflowShader = null;
     }
 
-    didLayoutTextDelegates();
+    flushTextPluginCallbacksAfterLayout();
   }
 
   @override

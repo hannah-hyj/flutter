@@ -812,7 +812,7 @@ class TextDelegate extends ChangeNotifier {
 /// Subclasses using this mixin should:
 ///  1. Implement [plainText], [textDirection], and [getBoxesForSelection].
 ///  2. Call [markNeedsTextDelegateUpdate] when [plainText] changes.
-///  3. Call [didLayoutTextDelegates] at the end of [performLayout].
+///  3. Call [flushTextPluginCallbacksAfterLayout] at the end of [performLayout].
 ///  4. Call [paintTextPluginBackgrounds] and [paintTextPluginForegrounds]
 ///     inside [paint].
 mixin TextDelegateHostMixin on RenderBox {
@@ -935,7 +935,7 @@ mixin TextDelegateHostMixin on RenderBox {
 
     // Experiment: there is no post-layout phase. A plugin is told about a
     // new text at the end of the first layout of that text
-    // ([didLayoutTextDelegates]). By then the text is in the child list of its
+    // ([flushTextPluginCallbacksAfterLayout]). By then the text is in the child list of its
     // parent, which it is not yet when it is attached.
     if (newlyAddedDelegates.isNotEmpty) {
       if (oldPlugins != null && currentlyHasValidLayout) {
@@ -1014,16 +1014,21 @@ mixin TextDelegateHostMixin on RenderBox {
     markNeedsLayout();
   }
 
-  /// Records that this render object has a layout, so that a pending
-  /// [TextPlugin.didAddText] or [TextPlugin.didUpdateText] is flushed at the
-  /// end of the layout pass.
+  /// Tells the plugins about a text that is new or changed, now that this
+  /// render object has a layout.
   ///
-  /// The plugins are not told about the layout itself. A text that was laid
-  /// out is painted again, and a painter receives the new [TextLayout] then.
+  /// This calls a pending [TextPlugin.didAddText] or
+  /// [TextPlugin.didUpdateText] right away, during layout, and then asks the
+  /// plugin for its painters for this text. It does nothing for a text that is
+  /// neither new nor changed.
+  ///
+  /// The plugins are not told about the layout itself. A text that was only
+  /// laid out again is painted again, and a painter receives the new
+  /// [TextLayout] then.
   ///
   /// Call this at the end of [performLayout] after setting [size].
   @protected
-  void didLayoutTextDelegates() {
+  void flushTextPluginCallbacksAfterLayout() {
     if (_textPluginDelegates != null && _textPluginDelegates!.isNotEmpty) {
       for (final TextDelegate delegate in _textPluginDelegates!.values) {
         delegate._hasValidLayout = true;

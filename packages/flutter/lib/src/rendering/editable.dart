@@ -2469,7 +2469,7 @@ class RenderEditable extends RenderBox
     offset.applyViewportDimension(_viewportExtent);
     offset.applyContentDimensions(0.0, _maxScrollExtent);
 
-    didLayoutTextDelegates();
+    flushTextPluginCallbacksAfterLayout();
   }
 
   // The relative origin in relation to the distance the user has theoretically
