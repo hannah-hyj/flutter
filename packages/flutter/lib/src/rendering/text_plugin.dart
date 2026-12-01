@@ -4,6 +4,8 @@
 
 /// @docImport 'package:flutter/widgets.dart';
 /// @docImport 'custom_paint.dart';
+/// @docImport 'flex.dart';
+/// @docImport 'sliver_list.dart';
 library;
 
 import 'dart:ui'
