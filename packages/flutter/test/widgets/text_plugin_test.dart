@@ -10,7 +10,33 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _RecordingTextPlugin extends TextPlugin {
+// The tests below set a painter for a text from outside of a plugin. With
+// painters that the framework asks the plugin for, a test stores the painter
+// here, and the plugins of this file return it.
+final Expando<TextPluginPainter> _backgroundPainters = Expando<TextPluginPainter>();
+final Expando<TextPluginPainter> _foregroundPainters = Expando<TextPluginPainter>();
+
+extension _PushedPainters on TextDelegate {
+  set backgroundPainter(TextPluginPainter? value) {
+    _backgroundPainters[this] = value;
+    rebuildPainters();
+  }
+
+  set foregroundPainter(TextPluginPainter? value) {
+    _foregroundPainters[this] = value;
+    rebuildPainters();
+  }
+}
+
+mixin _ReturnsPushedPainters on TextPlugin {
+  @override
+  TextPluginPainter? buildBackgroundPainter(TextDelegate delegate) => _backgroundPainters[delegate];
+
+  @override
+  TextPluginPainter? buildForegroundPainter(TextDelegate delegate) => _foregroundPainters[delegate];
+}
+
+class _RecordingTextPlugin extends TextPlugin with _ReturnsPushedPainters {
   final List<TextDelegate> activeDelegates = <TextDelegate>[];
   final List<String> log = <String>[];
 
@@ -35,7 +61,7 @@ class _RecordingTextPlugin extends TextPlugin {
 class _InnerRecordingTextPlugin extends _RecordingTextPlugin {}
 
 /// Runs [onUpdate] once, in the next [didUpdateText].
-class _CallbackActionTextPlugin extends TextPlugin {
+class _CallbackActionTextPlugin extends TextPlugin with _ReturnsPushedPainters {
   void Function(TextDelegate delegate)? onUpdate;
 
   @override
@@ -60,33 +86,12 @@ class _CallbackTextPainter extends TextPluginPainter {
   bool shouldRepaint(covariant _CallbackTextPainter oldPainter) => true;
 }
 
-class _CallbackCustomPainter extends CustomPainter {
-  _CallbackCustomPainter(this.onPaint);
-
-  final void Function(Canvas canvas, Size size) onPaint;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    onPaint(canvas, size);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CallbackCustomPainter oldDelegate) => true;
-}
-
-class _HighlightPlugin extends TextPlugin {
-  _HighlightPlugin({
-    required this.name,
-    required this.paintLog,
-    this.paintForeground = false,
-    this.paintOrder = 0,
-  });
+class _HighlightPlugin extends TextPlugin with _ReturnsPushedPainters {
+  _HighlightPlugin({required this.name, required this.paintLog, this.paintForeground = false});
 
   final String name;
   final List<String> paintLog;
   final bool paintForeground;
-  @override
-  final int paintOrder;
   final List<TextDelegate> delegates = <TextDelegate>[];
 
   @override
@@ -109,21 +114,11 @@ class _HighlightPlugin extends TextPlugin {
 }
 
 class _OuterHighlightPlugin extends _HighlightPlugin {
-  _OuterHighlightPlugin({
-    required super.name,
-    required super.paintLog,
-    super.paintForeground,
-    super.paintOrder,
-  });
+  _OuterHighlightPlugin({required super.name, required super.paintLog, super.paintForeground});
 }
 
 class _InnerHighlightPlugin extends _HighlightPlugin {
-  _InnerHighlightPlugin({
-    required super.name,
-    required super.paintLog,
-    super.paintForeground,
-    super.paintOrder,
-  });
+  _InnerHighlightPlugin({required super.name, required super.paintLog, super.paintForeground});
 }
 
 void main() {
@@ -415,6 +410,66 @@ void main() {
     expect(paintCount, 2);
   });
 
+  testWidgets('rebuildPainters repaints only if shouldRepaint says so, and keeps the old painter', (
+    WidgetTester tester,
+  ) async {
+    final plugin = _ColorPlugin();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: TextPluginScope(plugin: plugin, child: const Text('Hello')),
+      ),
+    );
+    final TextDelegate delegate = plugin.delegates.single;
+    final RenderObject text = tester.renderObject(find.byType(RichText));
+    // The framework asked once, right after didAddText, and not while painting.
+    expect(plugin.buildCount, 1);
+    final TextPluginPainter? first = delegate.debugBackgroundPainter;
+    expect(first, isNotNull);
+
+    // A frame that paints the text again does not ask the plugin.
+    text.markNeedsPaint();
+    await tester.pump();
+    expect(plugin.buildCount, 1);
+
+    // The same color: asked, not painted again, the old painter is kept.
+    delegate.rebuildPainters();
+    expect(plugin.buildCount, 2);
+    expect(text.debugNeedsPaint, isFalse);
+    expect(delegate.debugBackgroundPainter, same(first));
+
+    // Another color: painted again with the new painter.
+    plugin.color = const Color(0xFF00FF00);
+    delegate.rebuildPainters();
+    expect(text.debugNeedsPaint, isTrue);
+    expect(delegate.debugBackgroundPainter, isNot(same(first)));
+    await tester.pump();
+
+    // No painter any more: painted again.
+    plugin.color = null;
+    delegate.rebuildPainters();
+    expect(text.debugNeedsPaint, isTrue);
+    expect(delegate.debugBackgroundPainter, isNull);
+  });
+
+  testWidgets('A build method that calls rebuildPainters gets a clear error', (
+    WidgetTester tester,
+  ) async {
+    final plugin = _ColorPlugin()..rebuildWhileBuilding = true;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: TextPluginScope(plugin: plugin, child: const Text('Hello')),
+      ),
+    );
+    final Object? error = tester.takeException();
+    expect(error, isFlutterError);
+    expect(
+      (error! as FlutterError).message,
+      contains('rebuildPainters was called while the painters of this text were being built'),
+    );
+  });
+
   testWidgets('TextPluginScope.none disables ancestor plugins for subtree', (
     WidgetTester tester,
   ) async {
@@ -512,7 +567,7 @@ void main() {
   });
 
   testWidgets(
-    'TextDelegate.compareTo sorts delegates in document order when mounted out of order',
+    'TextPlugin.compareDocumentOrder sorts delegates in document order when mounted out of order',
     (WidgetTester tester) async {
       final plugin = _RecordingTextPlugin();
       final scrollController = ScrollController(initialScrollOffset: 800.0);
@@ -543,7 +598,8 @@ void main() {
       scrollController.jumpTo(400.0);
       await tester.pump();
 
-      final List<TextDelegate> sorted = plugin.activeDelegates.toList()..sort();
+      final List<TextDelegate> sorted = plugin.activeDelegates.toList()
+        ..sort(TextPlugin.compareDocumentOrder);
       final List<int> indices = sorted
           .map((TextDelegate d) => int.parse(d.text.split(' ').last))
           .toList();
@@ -553,7 +609,7 @@ void main() {
     },
   );
 
-  testWidgets('TextDelegate.sortInDocumentOrder and compareTo agree on document order', (
+  testWidgets('TextPlugin.sortInDocumentOrder and compareDocumentOrder agree on document order', (
     WidgetTester tester,
   ) async {
     final plugin = _RecordingTextPlugin();
@@ -616,10 +672,10 @@ void main() {
         ..shuffle(math.Random(seed));
 
       final List<TextDelegate> walked = shuffled.toList();
-      TextDelegate.sortInDocumentOrder(walked);
+      TextPlugin.sortInDocumentOrder(walked);
       expect(textsOf(walked), expected);
 
-      final List<TextDelegate> compared = shuffled.toList()..sort();
+      final List<TextDelegate> compared = shuffled.toList()..sort(TextPlugin.compareDocumentOrder);
       expect(textsOf(compared), expected);
     }
 
@@ -628,11 +684,11 @@ void main() {
       for (final String text in <String>['T30', 'T07', 'T02', 'T10', 'T05'])
         plugin.activeDelegates.firstWhere((TextDelegate delegate) => delegate.text == text),
     ];
-    TextDelegate.sortInDocumentOrder(subset);
+    TextPlugin.sortInDocumentOrder(subset);
     expect(textsOf(subset), <String>['T02', 'T05', 'T07', 'T10', 'T30']);
 
     final single = <TextDelegate>[plugin.activeDelegates.first];
-    TextDelegate.sortInDocumentOrder(single);
+    TextPlugin.sortInDocumentOrder(single);
     expect(single, hasLength(1));
   });
 
@@ -743,41 +799,57 @@ void main() {
     },
   );
 
-  testWidgets('TextPluginScope deduplicates by Type and orders by paintOrder', (
+  testWidgets('TextPluginScope deduplicates by Type and paints in scope order, then list order', (
     WidgetTester tester,
   ) async {
     final paintLog = <String>[];
     final outerSameType = _OuterHighlightPlugin(name: 'outer-v1', paintLog: paintLog);
-    final innerSameType = _OuterHighlightPlugin(
-      name: 'inner-v2',
-      paintLog: paintLog,
-      paintOrder: 10,
-    );
-    final innerLowOrder = _InnerHighlightPlugin(
-      name: 'inner-low-order',
-      paintLog: paintLog,
-      paintOrder: -5,
-    );
+    final innerSameType = _OuterHighlightPlugin(name: 'inner-v2', paintLog: paintLog);
+    final innerOther = _InnerHighlightPlugin(name: 'inner-other', paintLog: paintLog);
+    final outermost = _HighlightPlugin(name: 'outermost', paintLog: paintLog);
 
-    await tester.pumpWidget(
-      Directionality(
+    Widget build(List<TextPlugin> innerPlugins) {
+      return Directionality(
         textDirection: TextDirection.ltr,
         child: TextPluginScope(
-          plugin: outerSameType,
-          child: TextPluginScope.multiple(
-            plugins: <TextPlugin>[innerSameType, innerLowOrder],
-            child: const Text('Ordered Text'),
+          plugin: outermost,
+          child: TextPluginScope(
+            plugin: outerSameType,
+            child: TextPluginScope.multiple(
+              // A new list is a new scope configuration.
+              key: ValueKey<String>(innerPlugins.map((TextPlugin p) => p.hashCode).join(',')),
+              plugins: innerPlugins,
+              child: const Text('Ordered Text'),
+            ),
           ),
         ),
-      ),
-    );
+      );
+    }
+
+    await tester.pumpWidget(build(<TextPlugin>[innerSameType, innerOther]));
 
     // 1. innerSameType overrides outerSameType because both have runtimeType _OuterHighlightPlugin.
     expect(outerSameType.delegates, isEmpty);
     expect(innerSameType.delegates, hasLength(1));
 
-    // 2. innerLowOrder (paintOrder: -5) paints before innerSameType (paintOrder: 10).
-    expect(paintLog, <String>['inner-low-order:bg:Ordered Text', 'inner-v2:bg:Ordered Text']);
+    // 2. The plugin of the outer scope paints first, then the plugins of the
+    // inner scope in the order of its list.
+    expect(paintLog, <String>[
+      'outermost:bg:Ordered Text',
+      'inner-v2:bg:Ordered Text',
+      'inner-other:bg:Ordered Text',
+    ]);
+
+    // 3. The app changes the order by changing the list. The plugin that
+    // overrides one of an outer scope is ordered where it is installed, not
+    // where the outer one was.
+    paintLog.clear();
+    await tester.pumpWidget(build(<TextPlugin>[innerOther, innerSameType]));
+    expect(paintLog, <String>[
+      'outermost:bg:Ordered Text',
+      'inner-other:bg:Ordered Text',
+      'inner-v2:bg:Ordered Text',
+    ]);
   });
 
   testWidgets('TextPlugin tracks lifecycle and typing updates of EditableText in subtree', (
@@ -1093,35 +1165,37 @@ void main() {
     },
   );
 
-  testWidgets('Lifecycle callbacks run after layout, and a painter they set paints in that frame', (
-    WidgetTester tester,
-  ) async {
-    final plugin = _PaintOnCallbackTextPlugin(() {
-      final RenderBox text = tester.renderObject<RenderBox>(find.byType(RichText));
-      return text.hasSize && !text.debugNeedsLayout;
-    });
+  testWidgets(
+    'Lifecycle callbacks run at the end of the layout of the text, and the plugin paints in that frame',
+    (WidgetTester tester) async {
+      final plugin = _PaintOnCallbackTextPlugin(() {
+        final RenderBox text = tester.renderObject<RenderBox>(find.byType(RichText));
+        return text.hasSize && !text.debugNeedsLayout;
+      });
 
-    await tester.pumpWidget(
-      Directionality(
-        textDirection: TextDirection.ltr,
-        child: TextPluginScope(plugin: plugin, child: const Text('Hello Geometry')),
-      ),
-    );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: TextPluginScope(plugin: plugin, child: const Text('Hello Geometry')),
+        ),
+      );
 
-    // One frame: the callback ran after the text was laid out, and the painter
-    // that it set painted with the layout.
-    expect(plugin.events, <String>['add:laidOut=true', 'paint:Hello Geometry:boxes=1']);
-    plugin.events.clear();
+      // One frame: the callback ran at the end of the layout of the text, when
+      // the text is still marked as needing layout, and the painter of the
+      // plugin painted with the layout.
+      expect(plugin.events, <String>['add:laidOut=false', 'paint:Hello Geometry:boxes=1']);
+      plugin.events.clear();
 
-    await tester.pumpWidget(
-      Directionality(
-        textDirection: TextDirection.ltr,
-        child: TextPluginScope(plugin: plugin, child: const Text('Updated Geometry')),
-      ),
-    );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: TextPluginScope(plugin: plugin, child: const Text('Updated Geometry')),
+        ),
+      );
 
-    expect(plugin.events, <String>['update:laidOut=true', 'paint:Updated Geometry:boxes=1']);
-  });
+      expect(plugin.events, <String>['update:laidOut=false', 'paint:Updated Geometry:boxes=1']);
+    },
+  );
 
   testWidgets(
     'Custom RenderBox using TextPainter and non-text RenderBox participate via TextDelegateHostMixin',
@@ -1348,59 +1422,6 @@ void main() {
     expect(textsOf(inner), <String>['First page']);
   });
 
-  testWidgets('RendererBinding.addPostLayoutCallback runs once, after layout and before paint', (
-    WidgetTester tester,
-  ) async {
-    final log = <String>[];
-    final width = ValueNotifier<double>(100);
-    addTearDown(width.dispose);
-
-    await tester.pumpWidget(
-      Directionality(
-        textDirection: TextDirection.ltr,
-        child: Center(
-          child: ValueListenableBuilder<double>(
-            valueListenable: width,
-            builder: (BuildContext context, double value, Widget? child) {
-              return SizedBox(
-                width: value,
-                height: 100,
-                child: LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints constraints) {
-                    log.add('layout');
-                    return CustomPaint(
-                      painter: _CallbackCustomPainter((Canvas canvas, Size size) {
-                        log.add('paint');
-                      }),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-    log.clear();
-
-    // Registered outside a frame: it asks for a frame and runs in it.
-    RendererBinding.instance.addPostLayoutCallback(() {
-      log.add('post-layout');
-      // A callback that is registered by a callback runs in the same frame.
-      RendererBinding.instance.addPostLayoutCallback(() => log.add('nested post-layout'));
-    });
-    expect(tester.binding.hasScheduledFrame, isTrue);
-    width.value = 120;
-    await tester.pump();
-    expect(log, <String>['layout', 'post-layout', 'nested post-layout', 'paint']);
-
-    // It ran once. The next frame does not run it again.
-    log.clear();
-    width.value = 140;
-    await tester.pump();
-    expect(log, <String>['layout', 'paint']);
-  });
-
   testWidgets('A plugin that dirties layout in a lifecycle callback gets a clear error', (
     WidgetTester tester,
   ) async {
@@ -1445,21 +1466,23 @@ void main() {
       tester.renderObject(find.byType(RichText)).markNeedsLayout();
     });
     expect(error, isFlutterError);
-    expect((error! as FlutterError).message, contains('was mutated during a post-layout callback'));
+    expect((error! as FlutterError).message, contains('was mutated in its own performLayout'));
     expect(error.toString(), contains('RenderParagraph'));
-    expect(error.toString(), contains('didUpdateText'));
 
     // Marking another render object of the same tree as needing layout.
     error = await errorFor((TextDelegate delegate) {
       tester.renderObject(find.byKey(const Key('sibling'))).markNeedsLayout();
     });
     expect(error, isFlutterError);
-    expect((error! as FlutterError).message, contains('was mutated during a post-layout callback'));
+    expect(
+      (error! as FlutterError).message,
+      contains('was mutated in RenderParagraph.performLayout'),
+    );
 
     // What a plugin is allowed to do: set a painter, repaint.
     error = await errorFor((TextDelegate delegate) {
       delegate.backgroundPainter = _CallbackTextPainter((Canvas canvas, TextLayout layout) {});
-      delegate.markNeedsPaint();
+      delegate.rebuildPainters();
     });
     expect(error, isNull);
   });
@@ -1864,7 +1887,7 @@ class _BoundedListTestWidget extends StatelessWidget {
 }
 
 /// Sets a painter in its callbacks, and records when they and the painter run.
-class _PaintOnCallbackTextPlugin extends TextPlugin {
+class _PaintOnCallbackTextPlugin extends TextPlugin with _ReturnsPushedPainters {
   _PaintOnCallbackTextPlugin(this.isTextLaidOut);
 
   /// Whether the text has a layout. The delegate does not say, so the test
@@ -1889,8 +1912,45 @@ class _PaintOnCallbackTextPlugin extends TextPlugin {
   void didUpdateText(TextDelegate delegate) => _setPainter('update', delegate);
 }
 
+/// Paints a color behind its texts, and counts how often it is asked.
+class _ColorPlugin extends TextPlugin {
+  final List<TextDelegate> delegates = <TextDelegate>[];
+  Color? color = const Color(0xFFFF0000);
+  int buildCount = 0;
+  bool rebuildWhileBuilding = false;
+
+  @override
+  void didAddText(TextDelegate delegate) => delegates.add(delegate);
+
+  @override
+  void didRemoveText(TextDelegate delegate) => delegates.remove(delegate);
+
+  @override
+  TextPluginPainter? buildBackgroundPainter(TextDelegate delegate) {
+    buildCount += 1;
+    if (rebuildWhileBuilding) {
+      delegate.rebuildPainters();
+    }
+    return color == null ? null : _ColorPainter(color!);
+  }
+}
+
+class _ColorPainter extends TextPluginPainter {
+  _ColorPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, TextLayout layout) {
+    canvas.drawRect(Offset.zero & layout.size, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_ColorPainter oldPainter) => oldPainter.color != color;
+}
+
 /// Orders its texts inside [didAddText], with both document order APIs.
-class _OrderRecordingTextPlugin extends TextPlugin {
+class _OrderRecordingTextPlugin extends TextPlugin with _ReturnsPushedPainters {
   final List<TextDelegate> _delegates = <TextDelegate>[];
   final List<String> addedTexts = <String>[];
   List<String> orderByCompareTo = <String>[];
@@ -1900,10 +1960,10 @@ class _OrderRecordingTextPlugin extends TextPlugin {
   void didAddText(TextDelegate delegate) {
     _delegates.add(delegate);
     addedTexts.add(delegate.text);
-    final byCompareTo = <TextDelegate>[..._delegates]..sort();
+    final byCompareTo = <TextDelegate>[..._delegates]..sort(TextPlugin.compareDocumentOrder);
     orderByCompareTo = <String>[for (final TextDelegate d in byCompareTo) d.text];
     final bySort = <TextDelegate>[..._delegates];
-    TextDelegate.sortInDocumentOrder(bySort);
+    TextPlugin.sortInDocumentOrder(bySort);
     orderBySort = <String>[for (final TextDelegate d in bySort) d.text];
   }
 
@@ -1913,7 +1973,7 @@ class _OrderRecordingTextPlugin extends TextPlugin {
   }
 }
 
-class _EagerToggleTextPlugin extends TextPlugin with ChangeNotifier {
+class _EagerToggleTextPlugin extends TextPlugin with _ReturnsPushedPainters, ChangeNotifier {
   final List<TextDelegate> activeDelegates = <TextDelegate>[];
 
   bool _needsOffscreenContent = false;

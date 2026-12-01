@@ -45,7 +45,7 @@ class ReadAloudWord {
 /// synchronizer across all [Text] and [RichText] widgets in a
 /// [TextPluginScope].
 ///
-/// Orders paragraphs in true document order via [TextDelegate.compareTo],
+/// Orders paragraphs in true document order via [TextPlugin.compareDocumentOrder],
 /// highlights both the active paragraph and the currently spoken word, and
 /// scrolls the viewport via [TextDelegate.ensureVisible] as reading progresses.
 class ReadAloudPlugin extends TextPlugin with ChangeNotifier {
@@ -218,8 +218,9 @@ class ReadAloudPlugin extends TextPlugin with ChangeNotifier {
 
   @override
   void didRemoveText(TextDelegate delegate) {
-    delegate.backgroundPainter = null;
-    delegate.foregroundPainter = null;
+    if (_paintedDelegate == delegate) {
+      _paintedDelegate = null;
+    }
     _delegates.remove(delegate);
     _rebuildWords();
   }
@@ -228,7 +229,7 @@ class ReadAloudPlugin extends TextPlugin with ChangeNotifier {
     final ReadAloudWord? previousWord = currentWord;
     _words.clear();
     final List<TextDelegate> sortedDelegates = _delegates.toList();
-    TextDelegate.sortInDocumentOrder(sortedDelegates);
+    TextPlugin.sortInDocumentOrder(sortedDelegates);
     for (final delegate in sortedDelegates) {
       final String plainText = delegate.text;
       for (final RegExpMatch match in _wordPattern.allMatches(plainText)) {
@@ -258,26 +259,51 @@ class ReadAloudPlugin extends TextPlugin with ChangeNotifier {
     _notifyListenersSafely();
   }
 
+  // The text that shows the spoken word, as of the last call to
+  // [_updatePainters].
+  TextDelegate? _paintedDelegate;
+
+  // The spoken word may have changed: the text that showed it and the text
+  // that shows it now are asked for their painters again.
   void _updatePainters() {
-    final ReadAloudWord? active = currentWord;
-    for (final TextDelegate delegate in _delegates) {
-      if (active != null && active.delegate == delegate) {
-        delegate.backgroundPainter = _ReadAloudBackgroundPainter(
-          delegate: delegate,
-          wordRange: active.range,
-          paragraphTintColor: paragraphTintColor,
-          activeWordBackgroundColor: activeWordBackgroundColor,
-        );
-        delegate.foregroundPainter = _ReadAloudForegroundPainter(
-          delegate: delegate,
-          wordRange: active.range,
-          underlineColor: activeWordUnderlineColor,
-        );
-      } else {
-        delegate.backgroundPainter = null;
-        delegate.foregroundPainter = null;
-      }
+    final TextDelegate? active = currentWord?.delegate;
+    final TextDelegate? previous = _paintedDelegate;
+    if (previous != null &&
+        previous != active &&
+        _delegates.contains(previous)) {
+      previous.rebuildPainters();
     }
+    if (active != null && _delegates.contains(active)) {
+      active.rebuildPainters();
+    }
+    _paintedDelegate = active;
+  }
+
+  @override
+  TextPluginPainter? buildBackgroundPainter(TextDelegate delegate) {
+    final ReadAloudWord? active = currentWord;
+    if (active == null || active.delegate != delegate) {
+      return null;
+    }
+    return _ReadAloudBackgroundPainter(
+      delegate: delegate,
+      wordRange: active.range,
+      paragraphTintColor: paragraphTintColor,
+      activeWordBackgroundColor: activeWordBackgroundColor,
+    );
+  }
+
+  @override
+  TextPluginPainter? buildForegroundPainter(TextDelegate delegate) {
+    final ReadAloudWord? active = currentWord;
+    if (active == null || active.delegate != delegate) {
+      return null;
+    }
+    return _ReadAloudForegroundPainter(
+      delegate: delegate,
+      wordRange: active.range,
+      underlineColor: activeWordUnderlineColor,
+    );
   }
 
   @override

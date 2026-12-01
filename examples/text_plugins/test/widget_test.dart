@@ -303,11 +303,11 @@ void main() {
       final TextDelegate topDelegate = plugin.matches.first.delegate;
       final TextDelegate bottomDelegate = plugin.matches.last.delegate;
       final TextPluginPainter? initialTopPainter =
-          topDelegate.backgroundPainter;
+          topDelegate.debugBackgroundPainter;
       final TextPluginPainter? initialBottomBgPainter =
-          bottomDelegate.backgroundPainter;
+          bottomDelegate.debugBackgroundPainter;
       final TextPluginPainter? initialBottomFgPainter =
-          bottomDelegate.foregroundPainter;
+          bottomDelegate.debugForegroundPainter;
       expect(initialTopPainter, isNotNull);
       expect(initialBottomBgPainter, isNotNull);
       expect(initialBottomFgPainter, isNotNull);
@@ -320,9 +320,9 @@ void main() {
       expect(notifications, 0);
       expect(plugin.matches, hasLength(2));
       expect(plugin.activeMatchIndex, 1);
-      expect(topDelegate.backgroundPainter, same(initialTopPainter));
-      expect(bottomDelegate.backgroundPainter, same(initialBottomBgPainter));
-      expect(bottomDelegate.foregroundPainter, same(initialBottomFgPainter));
+      expect(topDelegate.debugBackgroundPainter, same(initialTopPainter));
+      expect(bottomDelegate.debugBackgroundPainter, same(initialBottomBgPainter));
+      expect(bottomDelegate.debugForegroundPainter, same(initialBottomFgPainter));
 
       // 2. Updating a matching paragraph where match ranges stay identical
       // preserves painters on other delegates and skips redundant notifications.
@@ -331,8 +331,8 @@ void main() {
       expect(notifications, 0);
       expect(plugin.matches, hasLength(2));
       expect(plugin.activeMatchIndex, 1);
-      expect(topDelegate.backgroundPainter, same(initialTopPainter));
-      expect(bottomDelegate.backgroundPainter, same(initialBottomBgPainter));
+      expect(topDelegate.debugBackgroundPainter, same(initialTopPainter));
+      expect(bottomDelegate.debugBackgroundPainter, same(initialBottomBgPainter));
 
       // 3. Middle paragraph gains 1 match: spliced in document order between
       // top and bottom without recreating painters on top or bottom!
@@ -344,15 +344,15 @@ void main() {
       expect(plugin.matches[2].delegate, same(bottomDelegate));
       expect(plugin.activeMatchIndex, 2);
       expect(plugin.activeMatch!.delegate, same(bottomDelegate));
-      expect(topDelegate.backgroundPainter, same(initialTopPainter));
-      expect(bottomDelegate.backgroundPainter, same(initialBottomBgPainter));
-      expect(bottomDelegate.foregroundPainter, same(initialBottomFgPainter));
+      expect(topDelegate.debugBackgroundPainter, same(initialTopPainter));
+      expect(bottomDelegate.debugBackgroundPainter, same(initialBottomBgPainter));
+      expect(bottomDelegate.debugForegroundPainter, same(initialBottomFgPainter));
 
       // 4. Middle paragraph expands to 2 matches in place: only middle painter
       // updates, top and bottom painters remain untouched, activeMatch shifts to 3.
       final TextDelegate middleDelegate = plugin.matches[1].delegate;
       final TextPluginPainter? middlePainterWithOne =
-          middleDelegate.backgroundPainter;
+          middleDelegate.debugBackgroundPainter;
       expect(middlePainterWithOne, isNotNull);
 
       middleText.value = 'Middle Flutter and second Flutter';
@@ -364,11 +364,11 @@ void main() {
       expect(plugin.activeMatchIndex, 3);
       expect(plugin.activeMatch!.delegate, same(bottomDelegate));
       expect(
-        middleDelegate.backgroundPainter,
+        middleDelegate.debugBackgroundPainter,
         isNot(same(middlePainterWithOne)),
       );
-      expect(topDelegate.backgroundPainter, same(initialTopPainter));
-      expect(bottomDelegate.backgroundPainter, same(initialBottomBgPainter));
+      expect(topDelegate.debugBackgroundPainter, same(initialTopPainter));
+      expect(bottomDelegate.debugBackgroundPainter, same(initialBottomBgPainter));
 
       // 5. Middle paragraph loses all matches: its painters clear, top and
       // bottom painters remain untouched, and activeMatch shifts back to 1.
@@ -378,10 +378,10 @@ void main() {
       expect(plugin.matches, hasLength(2));
       expect(plugin.activeMatchIndex, 1);
       expect(plugin.activeMatch!.delegate, same(bottomDelegate));
-      expect(middleDelegate.backgroundPainter, isNull);
-      expect(middleDelegate.foregroundPainter, isNull);
-      expect(topDelegate.backgroundPainter, same(initialTopPainter));
-      expect(bottomDelegate.backgroundPainter, same(initialBottomBgPainter));
+      expect(middleDelegate.debugBackgroundPainter, isNull);
+      expect(middleDelegate.debugForegroundPainter, isNull);
+      expect(topDelegate.debugBackgroundPainter, same(initialTopPainter));
+      expect(bottomDelegate.debugBackgroundPainter, same(initialBottomBgPainter));
     },
   );
 

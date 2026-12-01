@@ -132,16 +132,14 @@ class StockTickerPlugin extends TextPlugin {
 
   @override
   void didRemoveText(TextDelegate delegate) {
-    delegate.backgroundPainter = null;
-    delegate.foregroundPainter = null;
     _occurrencesByDelegate.remove(delegate);
   }
 
   void _analyzeDelegate(TextDelegate delegate) {
     if (tickers.isEmpty) {
-      _occurrencesByDelegate.remove(delegate);
-      delegate.backgroundPainter = null;
-      delegate.foregroundPainter = null;
+      if (_occurrencesByDelegate.remove(delegate) != null) {
+        delegate.rebuildPainters();
+      }
       return;
     }
     final String text = delegate.text;
@@ -160,19 +158,34 @@ class StockTickerPlugin extends TextPlugin {
 
     if (found.isEmpty) {
       _occurrencesByDelegate.remove(delegate);
-      delegate.backgroundPainter = null;
-      delegate.foregroundPainter = null;
     } else {
       _occurrencesByDelegate[delegate] = found;
-      delegate.backgroundPainter = _StockTickerBackgroundPainter(
-        delegate: delegate,
-        occurrences: found,
-      );
-      delegate.foregroundPainter = _StockTickerForegroundPainter(
-        delegate: delegate,
-        occurrences: found,
-      );
     }
+    delegate.rebuildPainters();
+  }
+
+  @override
+  TextPluginPainter? buildBackgroundPainter(TextDelegate delegate) {
+    final List<_TickerOccurrence>? occurrences =
+        _occurrencesByDelegate[delegate];
+    return occurrences == null
+        ? null
+        : _StockTickerBackgroundPainter(
+            delegate: delegate,
+            occurrences: occurrences,
+          );
+  }
+
+  @override
+  TextPluginPainter? buildForegroundPainter(TextDelegate delegate) {
+    final List<_TickerOccurrence>? occurrences =
+        _occurrencesByDelegate[delegate];
+    return occurrences == null
+        ? null
+        : _StockTickerForegroundPainter(
+            delegate: delegate,
+            occurrences: occurrences,
+          );
   }
 }
 

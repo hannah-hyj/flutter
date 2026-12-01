@@ -65,7 +65,7 @@ class SpellcheckIssue {
 
 /// A [TextPlugin] that performs live spellchecking and editorial style-guide
 /// linting across all [Text] and [RichText] widgets in its scope, painting
-/// wavy squiggly underlines via [TextDelegate.foregroundPainter].
+/// wavy squiggly underlines via [TextPlugin.buildForegroundPainter].
 class SpellcheckLinterPlugin extends TextPlugin {
   /// Creates a [SpellcheckLinterPlugin].
   SpellcheckLinterPlugin();
@@ -122,7 +122,6 @@ class SpellcheckLinterPlugin extends TextPlugin {
 
   @override
   void didRemoveText(TextDelegate delegate) {
-    delegate.foregroundPainter = null;
     _issuesByDelegate.remove(delegate);
   }
 
@@ -145,14 +144,17 @@ class SpellcheckLinterPlugin extends TextPlugin {
     }
     if (issues.isEmpty) {
       _issuesByDelegate.remove(delegate);
-      delegate.foregroundPainter = null;
     } else {
       _issuesByDelegate[delegate] = issues;
-      delegate.foregroundPainter = _SpellcheckSquigglePainter(
-        delegate: delegate,
-        issues: issues,
-      );
     }
+  }
+
+  @override
+  TextPluginPainter? buildForegroundPainter(TextDelegate delegate) {
+    final List<SpellcheckIssue>? issues = _issuesByDelegate[delegate];
+    return issues == null
+        ? null
+        : _SpellcheckSquigglePainter(delegate: delegate, issues: issues);
   }
 }
 

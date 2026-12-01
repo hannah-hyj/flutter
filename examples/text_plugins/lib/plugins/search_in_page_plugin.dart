@@ -230,8 +230,6 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
 
   @override
   void didRemoveText(TextDelegate delegate) {
-    delegate.backgroundPainter = null;
-    delegate.foregroundPainter = null;
     _delegates.remove(delegate);
     if (_delegates.isEmpty) {
       _hasExplicitActiveMatch = false;
@@ -269,7 +267,11 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     var high = _orderedMatchingDelegates.length;
     while (low < high) {
       final int mid = (low + high) >>> 1;
-      if (_orderedMatchingDelegates[mid].compareTo(target) < 0) {
+      if (TextPlugin.compareDocumentOrder(
+            _orderedMatchingDelegates[mid],
+            target,
+          ) <
+          0) {
         low = mid + 1;
       } else {
         high = mid;
@@ -289,11 +291,19 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
   bool _isDelegateOutOfOrder(int index) {
     final TextDelegate delegate = _orderedMatchingDelegates[index];
     if (index > 0 &&
-        _orderedMatchingDelegates[index - 1].compareTo(delegate) > 0) {
+        TextPlugin.compareDocumentOrder(
+              _orderedMatchingDelegates[index - 1],
+              delegate,
+            ) >
+            0) {
       return true;
     }
     if (index + 1 < _orderedMatchingDelegates.length &&
-        delegate.compareTo(_orderedMatchingDelegates[index + 1]) > 0) {
+        TextPlugin.compareDocumentOrder(
+              delegate,
+              _orderedMatchingDelegates[index + 1],
+            ) >
+            0) {
       return true;
     }
     return false;
@@ -311,9 +321,6 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     if (oldMatches.isNotEmpty && listEquals(oldMatches, newMatches)) {
       final int existingIndex = _orderedMatchingDelegates.indexOf(delegate);
       if (!_isDelegateOutOfOrder(existingIndex)) {
-        if (_delegates.contains(delegate)) {
-          delegate.markNeedsPaint();
-        }
         return;
       }
     }
@@ -347,7 +354,7 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
           newMatches,
         );
       } else {
-        TextDelegate.sortInDocumentOrder(_orderedMatchingDelegates);
+        TextPlugin.sortInDocumentOrder(_orderedMatchingDelegates);
         _matches
           ..clear()
           ..addAll(
@@ -402,7 +409,7 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
           _orderedMatchingDelegates.add(delegate);
         }
       }
-      TextDelegate.sortInDocumentOrder(_orderedMatchingDelegates);
+      TextPlugin.sortInDocumentOrder(_orderedMatchingDelegates);
       for (final TextDelegate delegate in _orderedMatchingDelegates) {
         _matches.addAll(_matchesByDelegate[delegate]!);
       }
@@ -410,15 +417,16 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
 
     _reconcileActiveMatch(explicitPreviousActive);
 
-    for (final TextDelegate delegate in previousMatchingDelegates) {
-      if (!_matchesByDelegate.containsKey(delegate) &&
-          _delegates.contains(delegate)) {
-        delegate.backgroundPainter = null;
-        delegate.foregroundPainter = null;
+    // Every text that had or has a match is asked for its painters again.
+    // The framework paints only the texts whose painters say that they
+    // changed (`shouldRepaint`).
+    for (final delegate in <TextDelegate>{
+      ...previousMatchingDelegates,
+      ..._orderedMatchingDelegates,
+    }) {
+      if (_delegates.contains(delegate)) {
+        delegate.rebuildPainters();
       }
-    }
-    for (final TextDelegate delegate in _orderedMatchingDelegates) {
-      _updatePainterForDelegate(delegate);
     }
 
     _notifyListenersSafely();
@@ -441,31 +449,42 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     }
   }
 
+  // What this plugin paints on [delegate] may have changed.
   void _updatePainterForDelegate(TextDelegate delegate) {
+    delegate.rebuildPainters();
+  }
+
+  SearchMatch? _activeMatchIn(TextDelegate delegate) {
+    final SearchMatch? currentActive = activeMatch;
+    return currentActive?.delegate == delegate ? currentActive : null;
+  }
+
+  @override
+  TextPluginPainter? buildBackgroundPainter(TextDelegate delegate) {
     final List<SearchMatch>? delegateMatches = _matchesByDelegate[delegate];
     if (delegateMatches == null || delegateMatches.isEmpty) {
-      delegate.backgroundPainter = null;
-      delegate.foregroundPainter = null;
-      return;
+      return null;
     }
-    final SearchMatch? currentActive = activeMatch;
-    final SearchMatch? activeInDelegate = currentActive?.delegate == delegate
-        ? currentActive
-        : null;
-    delegate.backgroundPainter = _SearchBackgroundPainter(
+    return _SearchBackgroundPainter(
       delegate: delegate,
       matches: delegateMatches,
-      activeMatch: activeInDelegate,
+      activeMatch: _activeMatchIn(delegate),
       matchColor: matchHighlightColor,
       activeMatchColor: activeMatchBackgroundColor,
     );
-    delegate.foregroundPainter = activeInDelegate != null
-        ? _SearchForegroundPainter(
-            delegate: delegate,
-            activeMatch: activeInDelegate,
-            borderColor: activeMatchBorderColor,
-          )
-        : null;
+  }
+
+  @override
+  TextPluginPainter? buildForegroundPainter(TextDelegate delegate) {
+    final SearchMatch? activeInDelegate = _activeMatchIn(delegate);
+    if (activeInDelegate == null) {
+      return null;
+    }
+    return _SearchForegroundPainter(
+      delegate: delegate,
+      activeMatch: activeInDelegate,
+      borderColor: activeMatchBorderColor,
+    );
   }
 }
 

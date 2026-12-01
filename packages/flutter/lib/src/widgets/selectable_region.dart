@@ -3749,15 +3749,13 @@ class _SelectionHighlightTextPlugin extends TextPlugin {
   bool get handlesSelectionHighlight => true;
 
   @override
-  void didAddText(TextDelegate delegate) {
+  TextPluginPainter? buildBackgroundPainter(TextDelegate delegate) {
     // A text field reports no selections through its delegate, because it
     // paints its own selection. So this painter draws nothing for it.
-    delegate.backgroundPainter = _SelectionHighlightPainter(delegate: delegate);
-  }
-
-  @override
-  void didRemoveText(TextDelegate delegate) {
-    delegate.backgroundPainter = null;
+    //
+    // The painter listens to the delegate, so the text is painted again when
+    // its selection changes.
+    return _SelectionHighlightPainter(delegate: delegate);
   }
 }
 

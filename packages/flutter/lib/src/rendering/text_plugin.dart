@@ -14,7 +14,6 @@ import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
-import 'binding.dart';
 import 'box.dart';
 import 'editable.dart';
 import 'object.dart';
@@ -29,15 +28,16 @@ import 'paragraph.dart';
 ///
 /// Each text widget in the scope is represented by a [TextDelegate], which
 /// allows the plugin to query the displayed string and attach a
-/// [TextDelegate.backgroundPainter] or [TextDelegate.foregroundPainter]. The
+/// [TextPlugin.buildBackgroundPainter] or [TextPlugin.buildForegroundPainter]. The
 /// layout of the text is not available on the delegate. A painter receives
 /// it, as a [TextLayout], while it paints.
 ///
 /// Multiple [TextPlugin]s can be composed for the same subtree by nesting
-/// [TextPluginScope] widgets or using [TextPluginScope.multiple]. By default,
-/// their painters are painted in the order in which the plugins were installed
-/// in the widget tree (outermost first), or ordered by [paintOrder] when
-/// specified.
+/// [TextPluginScope] widgets or using [TextPluginScope.multiple]. Their
+/// painters are painted in the order in which the plugins were installed: the
+/// plugins of the outermost scope first, and within one scope in the order of
+/// its list. An app changes the order by changing how it nests its scopes or
+/// orders that list.
 ///
 /// See also:
 ///
@@ -69,21 +69,10 @@ abstract class TextPlugin {
   /// Defaults to `false`.
   bool get needsOffscreenContent => false;
 
-  /// The relative order in which this plugin paints compared to other active
-  /// [TextPlugin]s on the same text widget.
-  ///
-  /// Plugins with a lower [paintOrder] paint first (further in the
-  /// background). When two plugins have the same
-  /// [paintOrder], their relative order is determined by their
-  /// [TextPluginScope] installation order (outermost scope first).
-  ///
-  /// Defaults to `0`.
-  int get paintOrder => 0;
-
   /// Whether this plugin paints text selection highlights.
   ///
   /// When a plugin with [handlesSelectionHighlight] set to `true` is active
-  /// on a [RenderParagraph], its [TextDelegate.backgroundPainter] is painted
+  /// on a [RenderParagraph], its [TextPlugin.buildBackgroundPainter] is painted
   /// after other plugin background painters (immediately behind the text
   /// glyphs) and replaces the built-in selection highlight painting on
   /// [RenderParagraph].
@@ -93,21 +82,27 @@ abstract class TextPlugin {
   /// Called whenever a new text widget ([Text], [RichText], or
   /// [EditableText]) appears in the subtree covered by this plugin.
   ///
-  /// This runs after the layout phase of the frame. The render tree is
-  /// complete by then, also for text that is created during layout, such as
-  /// the items of a lazy list. So the document order of [delegate]
-  /// ([TextDelegate.compareTo]) is valid during this callback.
+  /// This runs at the end of the first layout of the text. The text is in the
+  /// child list of its parent by then, so the document order of [delegate]
+  /// ([compareDocumentOrder]) is valid during this callback. Texts that are
+  /// created later in the same layout pass, such as the later items of a lazy
+  /// list, do not exist yet.
   ///
-  /// The layout of the text is not available here. Set a painter, which
-  /// receives a [TextLayout] when it paints. A painter that is set in this
-  /// callback paints in the same frame.
+  /// This runs during layout. A plugin must not mark a render object as
+  /// needing layout here.
+  ///
+  /// The layout of the text is not available here. Right after this callback
+  /// the framework calls [buildBackgroundPainter] and [buildForegroundPainter]
+  /// for the text, and a painter receives a [TextLayout] when it paints, in
+  /// the same frame.
   void didAddText(TextDelegate delegate) {}
 
   /// Called whenever the text displayed in a text widget covered by this
   /// plugin changes.
   ///
-  /// Like [didAddText], this runs after the layout phase of the frame, and the
-  /// layout of the text is not available here.
+  /// Like [didAddText], this runs at the end of the layout of the text, and
+  /// the layout of the text is not available here. The framework asks for the
+  /// painters of the text again right after it.
   ///
   /// There is no callback for a text that is only laid out again. Such a text
   /// is painted again, and its painters receive the new [TextLayout].
@@ -116,6 +111,69 @@ abstract class TextPlugin {
   /// Called whenever a text widget is removed from the subtree covered by this
   /// plugin.
   void didRemoveText(TextDelegate delegate) {}
+
+  /// Returns the painter that paints behind the text of [delegate], or null
+  /// if this plugin paints nothing behind it.
+  ///
+  /// The framework calls this right after [didAddText] and [didUpdateText]
+  /// for that text, and whenever the plugin calls
+  /// [TextDelegate.rebuildPainters]. It keeps the painter and paints with it
+  /// until it asks again. It does not call this while it paints.
+  ///
+  /// The plugin does not keep track of which text has which painter, and
+  /// there is nothing to clean up when a text is removed.
+  ///
+  /// If the new painter is of the same type as the one it replaces, the text
+  /// is painted again only if [TextPluginPainter.shouldRepaint] says so. A
+  /// plugin can therefore ask for all of its texts to be rebuilt after a
+  /// change, and only the texts whose painters differ are painted again.
+  TextPluginPainter? buildBackgroundPainter(TextDelegate delegate) => null;
+
+  /// Returns the painter that paints in front of the text of [delegate], or
+  /// null if this plugin paints nothing in front of it.
+  ///
+  /// See [buildBackgroundPainter] for when this is called.
+  TextPluginPainter? buildForegroundPainter(TextDelegate delegate) => null;
+
+  /// Compares two texts by their logical document order in the render tree.
+  ///
+  /// Returns a negative integer if the text of [a] precedes the text of [b]
+  /// in a pre-order traversal of the render tree, zero if they are the same
+  /// text, or a positive integer if it follows.
+  ///
+  /// This is a helper, not a rule: the framework does not order the delegates
+  /// of a plugin, and a plugin can keep them in any order it likes. A plugin
+  /// has no geometry outside of [TextPluginPainter.paint], so it cannot order
+  /// texts by their position. This is the order that the framework can give it
+  /// instead. It is useful when a scrollable list mounts its items out of
+  /// order, for example when the user scrolls upward in a lazy [ListView].
+  ///
+  /// The order follows the order of the children in the render tree. It is
+  /// not the order on screen for a parent that shows its children in another
+  /// order, such as a reversed list.
+  ///
+  /// One comparison walks both ancestor chains to the root. When the two
+  /// branches are children of a parent that keeps a sibling list, such as a
+  /// [RenderFlex] or a [RenderSliverList], it then walks that list from both
+  /// children at once, so the cost grows with the distance between them. For
+  /// other parents it visits all children of the common parent.
+  ///
+  /// To order many delegates, use [sortInDocumentOrder], which walks the tree
+  /// once instead of comparing pairs.
+  static int compareDocumentOrder(TextDelegate a, TextDelegate b) => a._compareDocumentOrderTo(b);
+
+  /// Sorts [delegates] in place into logical document order, the order that
+  /// [compareDocumentOrder] defines.
+  ///
+  /// Sorting with [compareDocumentOrder] compares pairs, and each comparison
+  /// walks part of the tree. This method walks the tree once instead: it marks
+  /// the ancestors of every delegate, then visits only the marked nodes from
+  /// the root, in the order of [RenderObject.visitChildren]. The cost is the
+  /// number of children of the marked nodes, however many delegates there
+  /// are. Use it to order many delegates at once, for example every text
+  /// that matches a search.
+  static void sortInDocumentOrder(List<TextDelegate> delegates) =>
+      TextDelegate._sortInDocumentOrder(delegates);
 }
 
 /// The layout of a text widget, given to a [TextPluginPainter] while it
@@ -198,8 +256,11 @@ final class TextLayout {
 /// that [paint] receives the [TextLayout] of the text, so that a plugin only
 /// sees the layout of a text while it paints.
 ///
-/// The painter repaints when the optional `repaint` [Listenable] notifies, or
-/// when a new painter is set for which [shouldRepaint] returns true.
+/// A plugin returns its painters from [TextPlugin.buildBackgroundPainter] and
+/// [TextPlugin.buildForegroundPainter]. The text is painted again when the
+/// optional `repaint` [Listenable] of a painter notifies, or when the plugin
+/// calls [TextDelegate.rebuildPainters] and returns a painter for which
+/// [shouldRepaint] is true.
 abstract class TextPluginPainter extends Listenable {
   /// Creates a text plugin painter.
   ///
@@ -219,8 +280,12 @@ abstract class TextPluginPainter extends Listenable {
   /// [layout] is only valid during this call.
   void paint(Canvas canvas, TextLayout layout);
 
-  /// Whether a new instance of this painter has to repaint, given the
-  /// instance it replaces.
+  /// Whether this painter paints something else than [oldPainter], the
+  /// painter of the same type that it replaces.
+  ///
+  /// The framework calls this when [TextDelegate.rebuildPainters] gives it a
+  /// new painter. If this returns false, the text is not painted again, and
+  /// the framework keeps [oldPainter] and drops this one.
   bool shouldRepaint(covariant TextPluginPainter oldPainter);
 }
 
@@ -233,15 +298,14 @@ abstract class TextPluginPainter extends Listenable {
 ///  * Query the plain text ([text]) or rich [InlineSpan] ([textSpan]).
 ///  * Scroll enclosing viewports to reveal a specific [ui.TextRange] via
 ///    [ensureVisible].
-///  * Sort delegates in logical document order using [compareTo]
-///    ([Comparable]).
-///  * Provide a [backgroundPainter] or [foregroundPainter] to paint behind or
-///    in front of the text.
+///  * Say that what the plugin paints on this text may have changed
+///    ([rebuildPainters]), which makes the framework ask the plugin for its
+///    painters again.
 ///  * Listen for text updates via [addListener].
 ///
 /// The delegate does not expose the layout of the text. A
 /// [TextPluginPainter] receives it, as a [TextLayout], while it paints.
-class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
+class TextDelegate extends ChangeNotifier {
   // Only a [TextDelegateHostMixin] creates delegates: one for each pair of a
   // text render object and a [TextPlugin].
   TextDelegate._(this._host, this.plugin) {
@@ -271,13 +335,22 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
   // Whether [TextPlugin.didAddText] has been dispatched for this delegate.
   bool _hasDispatchedAdd = false;
 
-  // Whether [TextPlugin.didUpdateText] is pending for the next post-layout flush.
+  // Whether [TextPlugin.didUpdateText] is pending for the next layout.
   bool _pendingUpdate = false;
 
   // Whether this delegate has been disposed.
   bool _isDisposed = false;
 
   /// Returns the plain text in the text widget represented by this delegate.
+  ///
+  /// Each inline object that is not text is one
+  /// [PlaceholderSpan.placeholderCodeUnit] (U+FFFC) in this string. A plugin
+  /// should not assume what such an object is. [placeholderRanges] says where
+  /// they are.
+  ///
+  /// If the object is a widget that contains text, that text is a text of its
+  /// own with its own [TextDelegate]. It is not part of this string, so a
+  /// match cannot start in this text and end in that one.
   String get text => _host.plainText;
 
   /// Returns the [InlineSpan] tree displayed by the text widget represented by
@@ -332,43 +405,83 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
 
   bool get _hasLayout => _hasValidLayout && _host.hasSize && !_host.debugNeedsLayout;
 
-  /// A [TextPluginPainter] to be painted in front of the text widget.
-  TextPluginPainter? get foregroundPainter => _foregroundPainter;
+  // The painters that the plugin returned the last time it was asked.
   TextPluginPainter? _foregroundPainter;
-  set foregroundPainter(TextPluginPainter? value) {
-    if (_foregroundPainter == value) {
-      return;
-    }
-    final TextPluginPainter? oldPainter = _foregroundPainter;
-    _foregroundPainter = value;
-    _didUpdatePainter(_foregroundPainter, oldPainter);
-  }
-
-  /// A [TextPluginPainter] to be painted behind the text widget.
-  TextPluginPainter? get backgroundPainter => _backgroundPainter;
   TextPluginPainter? _backgroundPainter;
-  set backgroundPainter(TextPluginPainter? value) {
-    if (_backgroundPainter == value) {
+
+  /// The painter that [TextPlugin.buildBackgroundPainter] returned the last
+  /// time the framework asked, for tests.
+  @visibleForTesting
+  TextPluginPainter? get debugBackgroundPainter => _backgroundPainter;
+
+  /// The painter that [TextPlugin.buildForegroundPainter] returned the last
+  /// time the framework asked, for tests.
+  @visibleForTesting
+  TextPluginPainter? get debugForegroundPainter => _foregroundPainter;
+
+  bool _debugRebuildingPainters = false;
+
+  /// Asks the plugin for its painters for this text again.
+  ///
+  /// A plugin calls this after it changed something that its painters for
+  /// this text depend on. The framework calls
+  /// [TextPlugin.buildBackgroundPainter] and
+  /// [TextPlugin.buildForegroundPainter] right away, and paints the text again
+  /// if a painter appeared, disappeared, changed its type, or says so with
+  /// [TextPluginPainter.shouldRepaint].
+  ///
+  /// A plugin does not have to call this from [TextPlugin.didAddText] or
+  /// [TextPlugin.didUpdateText]. The framework asks after those by itself.
+  ///
+  /// This must not be called while the text is being painted.
+  void rebuildPainters() {
+    if (_isDisposed) {
       return;
     }
-    final TextPluginPainter? oldPainter = _backgroundPainter;
-    _backgroundPainter = value;
-    _didUpdatePainter(_backgroundPainter, oldPainter);
+    assert(() {
+      if (_debugRebuildingPainters) {
+        throw FlutterError.fromParts(<DiagnosticsNode>[
+          ErrorSummary(
+            'TextDelegate.rebuildPainters was called while the painters of this text were being built.',
+          ),
+          ErrorDescription(
+            'TextPlugin.buildBackgroundPainter and TextPlugin.buildForegroundPainter only return a '
+            'painter. They must not ask for the painters to be built again.',
+          ),
+          DiagnosticsProperty<TextPlugin>('The plugin was', plugin),
+        ]);
+      }
+      _debugRebuildingPainters = true;
+      return true;
+    }());
+    try {
+      _backgroundPainter = _replacePainter(_backgroundPainter, plugin.buildBackgroundPainter(this));
+      _foregroundPainter = _replacePainter(_foregroundPainter, plugin.buildForegroundPainter(this));
+    } finally {
+      assert(() {
+        _debugRebuildingPainters = false;
+        return true;
+      }());
+    }
   }
 
-  void _didUpdatePainter(TextPluginPainter? newPainter, TextPluginPainter? oldPainter) {
-    if (newPainter == null) {
-      assert(oldPainter != null);
-      _host.markNeedsPaint();
-    } else if (oldPainter == null ||
-        newPainter.runtimeType != oldPainter.runtimeType ||
-        newPainter.shouldRepaint(oldPainter)) {
-      _host.markNeedsPaint();
+  TextPluginPainter? _replacePainter(TextPluginPainter? oldPainter, TextPluginPainter? newPainter) {
+    if (identical(oldPainter, newPainter)) {
+      return newPainter;
     }
-    if (_host.attached) {
-      oldPainter?.removeListener(_host.markNeedsPaint);
-      newPainter?.addListener(_host.markNeedsPaint);
+    if (oldPainter != null &&
+        newPainter != null &&
+        newPainter.runtimeType == oldPainter.runtimeType &&
+        !newPainter.shouldRepaint(oldPainter)) {
+      // The new painter paints the same. The old one is kept, so that nothing
+      // changes for a text whose painters did not change.
+      return oldPainter;
     }
+    _host.markNeedsPaint();
+    // A delegate only exists while its render object is attached.
+    oldPainter?.removeListener(_host.markNeedsPaint);
+    newPainter?.addListener(_host.markNeedsPaint);
+    return newPainter;
   }
 
   List<ui.TextBox> _getBoxesForSelection(
@@ -458,9 +571,11 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
   /// Scrolls any enclosing scrollable viewports so that the given character
   /// [range] within this text widget is visible on screen.
   ///
-  /// The framework computes the rectangle of the glyphs in [range] (or of the
-  /// caret if [range] is collapsed). A plugin does not need the layout of the
-  /// text for this.
+  /// The plugin only passes a range. The framework computes the rectangle of
+  /// the glyphs in [range] (or of the caret if [range] is collapsed) and calls
+  /// [RenderObject.showOnScreen] on the render object of the text, so every
+  /// enclosing viewport reveals it in the way it does for keyboard focus. A
+  /// plugin does not need the layout of the text for this.
   ///
   /// This is safe to call from a lifecycle callback of a [TextPlugin]. When it
   /// is called while a frame is being produced, the scroll happens at the end
@@ -500,27 +615,8 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
     );
   }
 
-  /// Compares this [TextDelegate] with [other] according to their logical
-  /// document order in the render tree.
-  ///
-  /// Returns a negative integer if this delegate's render object precedes
-  /// [other]'s in a pre-order traversal of the render tree, zero if they
-  /// represent the same render object, or a positive integer if this
-  /// delegate follows [other].
-  ///
-  /// This is useful when scrollable lists mount items out of document order
-  /// (for example, when scrolling upward in a lazy [ListView]).
-  ///
-  /// One comparison walks both ancestor chains to the root. When the two
-  /// branches are children of a parent that keeps a sibling list, such as a
-  /// [RenderFlex] or a [RenderSliverList], it then walks that list from both
-  /// children at once, so the cost grows with the distance between them. For
-  /// other parents it visits all children of the common parent.
-  ///
-  /// To order many delegates, use [sortInDocumentOrder], which walks the tree
-  /// once instead of comparing pairs.
-  @override
-  int compareTo(TextDelegate other) {
+  // Implements [TextPlugin.compareDocumentOrder].
+  int _compareDocumentOrderTo(TextDelegate other) {
     if (identical(this, other) || identical(_host, other._host)) {
       return 0;
     }
@@ -613,17 +709,8 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
     return null;
   }
 
-  /// Sorts [delegates] in place into logical document order, the order that
-  /// [compareTo] defines.
-  ///
-  /// Sorting with [compareTo] compares pairs, and each comparison walks part
-  /// of the tree. This method walks the tree once instead: it marks the
-  /// ancestors of every delegate, then visits only the marked nodes from the
-  /// root, in the order of [RenderObject.visitChildren]. The cost is the
-  /// number of children of the marked nodes, however many delegates there
-  /// are. Use it to order many delegates at once, for example every text
-  /// that matches a search.
-  static void sortInDocumentOrder(List<TextDelegate> delegates) {
+  // Implements [TextPlugin.sortInDocumentOrder].
+  static void _sortInDocumentOrder(List<TextDelegate> delegates) {
     if (delegates.length < 2) {
       return;
     }
@@ -643,7 +730,7 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
         if (root != null && !identical(root, top)) {
           // The delegates are not in one tree, for example because one is
           // detached. Fall back to comparing pairs.
-          delegates.sort();
+          delegates.sort(TextPlugin.compareDocumentOrder);
           return;
         }
         root = top;
@@ -671,23 +758,13 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
     delegates.setAll(0, sorted);
   }
 
-  /// Marks the underlying render object as needing to repaint.
-  void markNeedsPaint() {
-    _host.markNeedsPaint();
-  }
-
-  // Attaches painter listeners when the render object attaches to the
-  // pipeline owner.
-  void _attachPainters() {
-    _backgroundPainter?.addListener(_host.markNeedsPaint);
-    _foregroundPainter?.addListener(_host.markNeedsPaint);
-  }
-
   // Detaches painter listeners when the render object detaches from the
   // pipeline owner.
   void _detachPainters() {
     _backgroundPainter?.removeListener(_host.markNeedsPaint);
     _foregroundPainter?.removeListener(_host.markNeedsPaint);
+    _backgroundPainter = null;
+    _foregroundPainter = null;
   }
 
   // Calls [painter] with the layout of the text. The [TextLayout] is only
@@ -727,7 +804,7 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
 /// non-text render object that exposes a searchable label.
 ///
 /// The mixin creates one [TextDelegate] for each [TextPlugin] in
-/// [textPlugins], tells the plugins about the text after layout, and disposes
+/// [textPlugins], tells the plugins about the text at the end of its layout, and disposes
 /// the delegates when the render object is detached.
 ///
 /// Subclasses using this mixin should:
@@ -803,49 +880,10 @@ mixin TextDelegateHostMixin on RenderBox {
     _syncTextPluginDelegates(oldPlugins: oldPlugins);
   }
 
-  bool _textPluginFlushScheduled = false;
-
-  void _scheduleTextPluginFlush() {
-    if (_textPluginFlushScheduled || !attached || owner == null) {
-      return;
-    }
-    _textPluginFlushScheduled = true;
-    RendererBinding.instance.addPostLayoutCallback(_flushTextPluginNotifications);
-  }
-
-  void _flushTextPluginNotifications() {
-    _textPluginFlushScheduled = false;
-    if (!attached || _textPluginDelegates == null || _textPluginDelegates!.isEmpty) {
-      return;
-    }
-    if (!hasSize || debugNeedsLayout) {
-      return;
-    }
-    for (final TextDelegate delegate in _textPluginDelegates!.values.toList(growable: false)) {
-      if (delegate._isDisposed) {
-        continue;
-      }
-      delegate._hasValidLayout = true;
-      if (!delegate._hasDispatchedAdd) {
-        delegate._hasDispatchedAdd = true;
-        delegate._pendingUpdate = false;
-        delegate._notifyChanged();
-        delegate.plugin.didAddText(delegate);
-      } else if (delegate._pendingUpdate) {
-        delegate._pendingUpdate = false;
-        delegate._notifyChanged();
-        delegate.plugin.didUpdateText(delegate);
-      }
-    }
-  }
-
   void _syncTextPluginDelegates({List<TextPlugin>? oldPlugins}) {
     final List<TextPlugin> rawPlugins = _textPlugins ?? const <TextPlugin>[];
+    // The list is in paint order already: a [TextPluginScope] orders it.
     final newPlugins = <TextPlugin>[...rawPlugins];
-    mergeSort<TextPlugin>(
-      newPlugins,
-      compare: (TextPlugin a, TextPlugin b) => a.paintOrder.compareTo(b.paintOrder),
-    );
     if (_textPluginDelegates != null) {
       final Set<TextPlugin> newPluginSet = newPlugins.toSet();
       final List<TextPlugin> removedPlugins = _textPluginDelegates!.keys
@@ -854,7 +892,7 @@ mixin TextDelegateHostMixin on RenderBox {
       var needsRepaint = false;
       for (final plugin in removedPlugins) {
         final TextDelegate delegate = _textPluginDelegates!.remove(plugin)!;
-        if (delegate.backgroundPainter != null || delegate.foregroundPainter != null) {
+        if (delegate._backgroundPainter != null || delegate._foregroundPainter != null) {
           needsRepaint = true;
         }
         delegate._detachPainters();
@@ -893,11 +931,46 @@ mixin TextDelegateHostMixin on RenderBox {
     }
     _textPluginDelegates = orderedDelegates;
 
+    // Experiment: there is no post-layout phase. A plugin is told about a
+    // new text at the end of the first layout of that text
+    // ([didLayoutTextDelegates]). By then the text is in the child list of its
+    // parent, which it is not yet when it is attached.
     if (newlyAddedDelegates.isNotEmpty) {
-      _scheduleTextPluginFlush();
+      if (oldPlugins != null && currentlyHasValidLayout) {
+        // The plugins of a text that is laid out changed. No layout follows,
+        // and the text has its place in the tree, so the plugin is told now.
+        _dispatchTextPluginCallbacks();
+      } else {
+        // The text was attached. A text that is moved in the tree can keep
+        // its layout, so a layout is asked for.
+        markNeedsLayout();
+      }
     }
     if (oldPlugins != null && !listEquals(oldPlugins, newPlugins)) {
       markNeedsPaint();
+    }
+  }
+
+  // Tells the plugins about a text that is new or changed. This runs at the
+  // end of [performLayout] of this render object, so a plugin must not mark
+  // anything as needing layout here.
+  void _dispatchTextPluginCallbacks() {
+    for (final TextDelegate delegate in _textPluginDelegates!.values.toList(growable: false)) {
+      if (delegate._isDisposed) {
+        continue;
+      }
+      if (!delegate._hasDispatchedAdd) {
+        delegate._hasDispatchedAdd = true;
+        delegate._pendingUpdate = false;
+        delegate._notifyChanged();
+        delegate.plugin.didAddText(delegate);
+        delegate.rebuildPainters();
+      } else if (delegate._pendingUpdate) {
+        delegate._pendingUpdate = false;
+        delegate._notifyChanged();
+        delegate.plugin.didUpdateText(delegate);
+        delegate.rebuildPainters();
+      }
     }
   }
 
@@ -930,10 +1003,13 @@ mixin TextDelegateHostMixin on RenderBox {
     if (_textPluginDelegates == null || _textPluginDelegates!.isEmpty) {
       return;
     }
+    // Experiment: the plugin is told at the end of the next layout of this
+    // render object. So a layout is asked for, also for a render object whose
+    // text can change without a change of its size.
     for (final TextDelegate delegate in _textPluginDelegates!.values) {
       delegate._pendingUpdate = true;
     }
-    _scheduleTextPluginFlush();
+    markNeedsLayout();
   }
 
   /// Records that this render object has a layout, so that a pending
@@ -947,18 +1023,10 @@ mixin TextDelegateHostMixin on RenderBox {
   @protected
   void didLayoutTextDelegates() {
     if (_textPluginDelegates != null && _textPluginDelegates!.isNotEmpty) {
-      var hasPendingCallback = false;
       for (final TextDelegate delegate in _textPluginDelegates!.values) {
         delegate._hasValidLayout = true;
-        if (!delegate._hasDispatchedAdd || delegate._pendingUpdate) {
-          hasPendingCallback = true;
-        }
       }
-      // The flush is only needed for a text that was added or changed before
-      // it had a layout.
-      if (hasPendingCallback) {
-        _scheduleTextPluginFlush();
-      }
+      _dispatchTextPluginCallbacks();
     }
   }
 
@@ -1015,7 +1083,8 @@ mixin TextDelegateHostMixin on RenderBox {
     canvas.restore();
   }
 
-  /// Paints the [TextDelegate.backgroundPainter]s of all active [TextPlugin]s.
+  /// Paints what [TextPlugin.buildBackgroundPainter] returns for each active
+  /// [TextPlugin].
   ///
   /// The painter of a plugin with [TextPlugin.handlesSelectionHighlight] is
   /// painted after the others, so that it is right behind the text.
@@ -1032,7 +1101,7 @@ mixin TextDelegateHostMixin on RenderBox {
         hasSelectionHighlightPlugin = true;
         continue;
       }
-      final TextPluginPainter? painter = delegate.backgroundPainter;
+      final TextPluginPainter? painter = delegate._backgroundPainter;
       if (painter != null) {
         _paintWithTextPluginPainter(context.canvas, offset, delegate, painter);
       }
@@ -1044,14 +1113,15 @@ mixin TextDelegateHostMixin on RenderBox {
       if (!delegate.plugin.handlesSelectionHighlight) {
         continue;
       }
-      final TextPluginPainter? painter = delegate.backgroundPainter;
+      final TextPluginPainter? painter = delegate._backgroundPainter;
       if (painter != null) {
         _paintWithTextPluginPainter(context.canvas, offset, delegate, painter);
       }
     }
   }
 
-  /// Paints the [TextDelegate.foregroundPainter]s of all active [TextPlugin]s.
+  /// Paints what [TextPlugin.buildForegroundPainter] returns for each active
+  /// [TextPlugin].
   ///
   /// This method does not clip. Clipping is the decision of the render object.
   @protected
@@ -1060,7 +1130,7 @@ mixin TextDelegateHostMixin on RenderBox {
       return;
     }
     for (final TextDelegate delegate in _textPluginDelegates!.values) {
-      final TextPluginPainter? painter = delegate.foregroundPainter;
+      final TextPluginPainter? painter = delegate._foregroundPainter;
       if (painter != null) {
         _paintWithTextPluginPainter(context.canvas, offset, delegate, painter);
       }
@@ -1086,11 +1156,6 @@ mixin TextDelegateHostMixin on RenderBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _syncTextPluginDelegates();
-    if (_textPluginDelegates != null) {
-      for (final TextDelegate delegate in _textPluginDelegates!.values) {
-        delegate._attachPainters();
-      }
-    }
   }
 
   @override

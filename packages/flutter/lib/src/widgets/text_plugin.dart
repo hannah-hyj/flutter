@@ -100,7 +100,7 @@ class TextPluginScope extends StatefulWidget {
   final Widget child;
 
   /// Returns the list of active [TextPlugin]s enclosing the given [context],
-  /// ordered by [TextPlugin.paintOrder] and installation order (outermost
+  /// in paint order, which is installation order (outermost
   /// first), or `null` if no [TextPluginScope] is present (or if disabled via
   /// [TextPluginScope.none]).
   static List<TextPlugin>? maybeOf(BuildContext context) {
@@ -113,7 +113,7 @@ class TextPluginScope extends StatefulWidget {
   }
 
   /// Returns the list of active [TextPlugin]s enclosing the given [context],
-  /// ordered by [TextPlugin.paintOrder] and installation order (outermost
+  /// in paint order, which is installation order (outermost
   /// first), or an empty list if no [TextPluginScope] is present.
   static List<TextPlugin> of(BuildContext context) {
     return maybeOf(context) ?? const <TextPlugin>[];
@@ -234,13 +234,14 @@ class _TextPluginScopeState extends State<TextPluginScope> {
       }
     }
     for (final TextPlugin item in _ownPlugins) {
+      // A plugin that replaces one of the same type from an outer scope is
+      // ordered where it is installed, not where the outer one was.
+      pluginMap.remove(item.runtimeType);
       pluginMap[item.runtimeType] = item;
     }
+    // Paint order: the plugins of the outermost scope first, and within a
+    // scope in the order of its list.
     final List<TextPlugin> orderedPlugins = pluginMap.values.toList(growable: false);
-    mergeSort<TextPlugin>(
-      orderedPlugins,
-      compare: (TextPlugin a, TextPlugin b) => a.paintOrder.compareTo(b.paintOrder),
-    );
     final bool activePluginsRequireScan = orderedPlugins.any(
       (TextPlugin item) => item.needsOffscreenContent,
     );
