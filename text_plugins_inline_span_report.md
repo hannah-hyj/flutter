@@ -874,7 +874,7 @@ This timing belongs to spans. It does not carry over to the painter, whose callb
 
 ## 9. Stage 2: interaction
 
-[stage2_test.dart](./examples/text_plugins/test/stage2_test.dart), 32 tests. Each also runs on the widget-layer version.
+[stage2_test.dart](./examples/text_plugins/test/stage2_test.dart), 33 tests. Each also runs on the widget-layer version.
 
 | Need | With spans | Test |
 | :-- | :-- | :-- |
@@ -910,7 +910,7 @@ The cost of S-1 matters less here than in stage 1. A link or a label changes whe
 
 ## 10. Stage 3: widgets
 
-[stage3_test.dart](./examples/text_plugins/test/stage3_test.dart), 26 tests. All of stage 3 needs the widget-layer version ([Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a)), because a render object cannot create widgets. **S1** replaces the range with a `WidgetSpan`. **S2** inserts a `WidgetSpan` of no size and places things relative to it. **S3** leaves the text alone and lets a host place widgets on ranges, as the painter stage 3 does.
+[stage3_test.dart](./examples/text_plugins/test/stage3_test.dart), 25 tests. All of stage 3 needs the widget-layer version ([Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a)), because a render object cannot create widgets. **S1** replaces the range with a `WidgetSpan`. **S2** inserts a `WidgetSpan` of no size and places things relative to it. **S3** leaves the text alone and lets a host place widgets on ranges, as the painter stage 3 does.
 
 | | S1, replacement | S2, anchor | S3, host |
 | :-- | :-- | :-- | :-- |
