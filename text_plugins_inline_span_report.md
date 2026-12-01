@@ -22,7 +22,7 @@
 - [4. Performance](#4-performance)
 - [5. What a span split does to the text](#5-what-a-span-split-does-to-the-text)
 - [6. Stage 1 correctness tests](#6-stage-1-correctness-tests)
-- [7. The two span options, A and B](#7-the-two-span-options-a-and-b)
+- [7. Another way to build the span: in the widget layer (Option A)](#7-another-way-to-build-the-span-in-the-widget-layer-option-a)
 - [8. The lifecycle at build time](#8-the-lifecycle-at-build-time)
 - [9. Stage 2: interaction](#9-stage-2-interaction)
 - [10. Stage 3: widgets](#10-stage-3-widgets)
@@ -71,15 +71,15 @@ On this branch, 134 new or ported tests pass.
 | Part | Where |
 | :-- | :-- |
 | `TextSpanDecoration` and the merge `decorateTextSpan` (546 lines) | `painting/text_span_decoration.dart` |
-| `TextPlugin.buildDecorations`, `TextDelegate.markNeedsDecoration`, the lifecycle at build time, Option B | `rendering/text_plugin.dart` |
-| Option A: `TextPluginSpanBuilder` in `Text` and `EditableText`; the experiment-only `decorationLayer` switch | `widgets/text_plugin.dart` and three more files |
+| `TextPlugin.buildDecorations`, `TextDelegate.markNeedsDecoration`, the lifecycle at build time; the render objects apply the decorations | `rendering/text_plugin.dart` |
+| The other way to build the span, in the widget layer ([Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a)): `TextPluginSpanBuilder` in `Text` and `EditableText`; the experiment-only `decorationLayer` switch | `widgets/text_plugin.dart` and three more files |
 | Stage 3 host: `TextWidgetPlugin`, `TextPositioned` (about 370 lines) | `widgets/text_plugin.dart` |
 | Selection highlight as a span plugin, behind a debug flag | `widgets/selectable_region.dart` |
 | Stage 1 plugins ported: search, spell check, stock ticker, read aloud | `examples/text_plugins/lib/plugins/` |
 | Stage 2 plugins: links, spoiler. Stage 3 plugins: mention chip, suggestion menu, frosted spoiler | same |
 | A benchmark and an image test that run on both branches | `benchmark.dart`, `test/visual_test.dart` |
 
-Two ways of building the span were compared throughout. **Option A** builds it in the widget layer, **Option B** in the render object ([Section 7](#7-the-two-span-options-a-and-b)). [Section 1.1](#11-what-the-api-looks-like) shows the API of all three side by side.
+**What "span" means in this report.** The decorated span can be built in two places. In this report "span" means the version in which the render object builds it (`RenderParagraph` and `RenderEditable`), called Option B on the branch. That is the version that is compared with the painter everywhere, and the one this report would propose. The other version builds the span in the widget layer (Option A). It has the same plugin API, it is needed for inline widgets, and it is described in one place, [Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a). Where a result was only measured or only works with Option A, the text says so. [Section 1.1](#11-what-the-api-looks-like) shows the API next to the painter API.
 
 Framework code against the common base, `packages/flutter/lib` only:
 
@@ -94,7 +94,7 @@ The last row is not a fair total against the first three. It carries two options
 
 ### 1.1 What the API looks like
 
-The three are the painter prototype (the MVP), span Option A and span Option B. **Option A and Option B have the same plugin API.** They differ in where the framework applies the decorations, which shows in a few places listed at the end.
+The two are the painter prototype (the MVP) and the span prototype.
 
 #### What an app writes
 
@@ -107,11 +107,11 @@ TextPluginScope(
 )
 ```
 
-`TextPluginScope.multiple`, `.exclude`, `.none` and `TextPluginSuspension` are the same too. On this branch a scope also has `decorationLayer: TextDecorationLayer.widget` (A) or `.render` (B). That switch exists so that one build can run both options. It is not a proposed API.
+`TextPluginScope.multiple`, `.exclude`, `.none` and `TextPluginSuspension` are the same too. On this branch a scope also has a `decorationLayer` switch between the two ways of building the span ([Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a)). It exists so that one build can run both. It is not a proposed API.
 
 #### What a plugin author sees
 
-| | Painter (MVP) | Span, Option A and Option B |
+| | Painter (MVP) | Span |
 | :-- | :-- | :-- |
 | `TextPlugin`, lifecycle | `didAddText`, `didUpdateText`, `didRemoveText` | The same three |
 | When the lifecycle runs | After the layout phase of the frame | While the text is built, before layout |
@@ -208,7 +208,7 @@ class _SpellcheckSquigglePainter extends TextPluginPainter {
 }
 ```
 
-Span (Option A and Option B, the same file), from this branch:
+Span, from this branch:
 
 ```dart
 class SpellcheckLinterPlugin extends TextPlugin {
@@ -272,20 +272,8 @@ notifyListeners();
 | :-- | :-- | :-- |
 | A tappable range | A separate annotation API, on `text-plugin-annotations-rebased` | `TextSpanDecoration(range: ..., recognizer: ..., mouseCursor: ...)`, static text only |
 | A label for a screen reader | The annotation API | `TextSpanDecoration(range: ..., semanticsLabel: ...)` |
-| A widget in the line | Not possible | `TextSpanDecoration(range: ..., replacement: WidgetSpan(...))`, Option A, static text only |
-| A widget over or behind a range | A host API, on `text-plugin-with-widget-rebased` | `mixin TextWidgetPlugin on TextPlugin` with `buildTextWidgets(context, delegate, layer)` that returns `TextPositioned(range: ..., child: ...)`, Option A only |
-
-#### Where Option A and Option B differ for someone who uses them
-
-| | Option A, widget layer | Option B, render layer |
-| :-- | :-- | :-- |
-| Who applies the decorations | `Text` and `EditableText`, in `build`, through a `TextPluginSpanBuilder` around the render object widget | `RenderParagraph` and `RenderEditable`, through `TextDelegateHostMixin` |
-| What the app sees in `RichText.text` and `RenderParagraph.text` | The decorated span | The span that the app made |
-| A `RichText` that the app creates directly | Not decorated | Decorated |
-| `markNeedsDecoration()` | Rebuilds the widget of that text | The render object applies the new decorations at the start of the next frame, with no rebuild |
-| `replacement` and `TextWidgetPlugin` | Work | An assertion fails: a render object cannot create widgets |
-| An extra widget for each text | Yes, when a plugin is in scope | No |
-| Adding the first plugin to a scope | Every text below is created again | Nothing is created again |
+| A widget in the line | Not possible | `TextSpanDecoration(range: ..., replacement: WidgetSpan(...))`, static text only. Needs the widget-layer version ([Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a)) |
+| A widget over or behind a range | A host API, on `text-plugin-with-widget-rebased` | `mixin TextWidgetPlugin on TextPlugin` with `buildTextWidgets(context, delegate, layer)` that returns `TextPositioned(range: ..., child: ...)`. Needs the widget-layer version |
 
 ---
 
@@ -307,7 +295,7 @@ Every item points at a test, a measurement or an image.
 | S+8 | **No new phase in the frame.** The post-layout callback phase and its assertion in `RenderObject` are not needed. That is PR 1 of the 16 in the implementation plan | [Section 8](#8-the-lifecycle-at-build-time) |
 | S+9 | **There is prior art in the framework.** The composing underline and spell check already split spans this way. A plugin decoration, the composing underline and the caret coexist | `H9` |
 | S+10 | **Typing in a field costs the same.** The span is rebuilt on every keystroke anyway | Typing in a field: 0.79 against 0.70 ms |
-| S+11 | **In Option B the app does not see it.** `RichText.text` and `RenderParagraph.text` stay the span the app made | `what code outside of the plugin sees` |
+| S+11 | **The app does not see it.** `RichText.text` and `RenderParagraph.text` stay the span the app made | `what code outside of the plugin sees` |
 
 ### 2.2 Inline span: cons
 
@@ -326,7 +314,7 @@ Every item points at a test, a measurement or an image.
 | S-11 | **No keyboard focus, and one recognizer per range.** Tab skips a link. Two plugins cannot both listen. An ordinary tap recognizer takes the double click from a `SelectionArea` | Section 9 |
 | S-12 | **Hover is per piece.** One range that another plugin split reports enter and exit three times | `hover: a link that another plugin splits` |
 | S-13 | **Selection needed a change in `RenderParagraph`** to survive a decoration. Without it, a highlight clears the user's selection | `H2` |
-| S-14 | **Option A has costs of its own**: a widget around every text, every text re-created when the first plugin is added (0.8 s for 10,000), and no decoration for a `RichText` that an app creates directly. **Option B cannot insert widgets** | [Section 7](#7-the-two-span-options-a-and-b) |
+| S-14 | **A render object cannot insert widgets.** An inline widget needs the span to be built in the widget layer, which has costs of its own: a widget around every text, every text re-created when the first plugin is added, and no decoration for a `RichText` that an app creates directly | [Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a) |
 | S-15 | **The document order is not known in a lifecycle callback.** The search plugin sorts later, on demand. When a text that arrives during a frame changes which match is active, the colors of the old and the new active match are stale for one frame (`active_match_lag_test.dart`) | [Section 8](#8-the-lifecycle-at-build-time) |
 
 ### 2.3 Painter: pros
@@ -421,48 +409,47 @@ The time of a case is the time of one round of its loop: the call that makes the
 
 ### 4.1 Every case: time, Dart side, engine side
 
-Milliseconds for one round. "D" is the Dart side, "E" the engine side. Span is Option B (the render layer). Option A is in the last column.
+Milliseconds for one round. "D" is the Dart side, "E" the engine side.
 
-| Case | Painter | D | E | Span B | D | E | Span / painter | Span A |
-| :-- | --: | --: | --: | --: | --: | --: | --: | --: |
-| **Lazy list of 10,000 items (about 30 on screen)** | | | | | | | | |
-| Search query changes by one letter, 4 matches on screen, new highlights | 0.065 | 0.039 | 0.026 | 0.287 | 0.051 | 0.237 | 4.4 | 0.307 |
-| Search query changes by one letter, highlights that were shown before | 0.062 | 0.036 | 0.025 | 0.145 | 0.052 | 0.094 | 2.4 | 0.156 |
-| Next match | 0.094 | 0.054 | 0.039 | 0.121 | 0.058 | 0.062 | 1.3 | 0.130 |
-| Scroll 120 px with a search active | 0.228 | 0.070 | 0.159 | 0.229 | 0.073 | 0.156 | 1.0 | 0.238 |
-| **Article: 300 paragraphs of 500 characters, all mounted** | | | | | | | | |
-| Search query changes by one letter, rare word: 15 texts change, 15 matches, new highlights | 0.81 | 0.64 | 0.18 | 3.45 | 0.72 | 2.73 | 4.2 | 3.83 |
-| Search query changes by one letter, rare word, highlights shown before | 0.78 | 0.58 | 0.19 | 1.42 | 0.67 | 0.75 | 1.8 | 1.48 |
-| **Search query changes by one letter, common word: all 300 texts change, about 2,400 matches** | **8.26** | 2.26 | 6.00 | **68.70** | 4.53 | 64.17 | **8.3** | 72.33 |
-| Next match | 0.144 | 0.074 | 0.070 | 0.244 | 0.088 | 0.156 | 1.7 | 0.250 |
-| **One text, the highlighted word moves** | | | | | | | | |
-| 10 words (59 characters) | 0.018 | 0.008 | 0.010 | 0.061 | 0.013 | 0.048 | 3.4 | 0.065 |
-| 50 words (339 characters) | 0.023 | 0.009 | 0.014 | 0.148 | 0.014 | 0.134 | 6.4 | 0.156 |
-| 200 words (1,489 characters) | 0.037 | 0.008 | 0.029 | 0.481 | 0.014 | 0.467 | 13 | 0.505 |
-| 1,000 words (7,889 characters) | 0.144 | 0.012 | 0.133 | 2.35 | 0.021 | 2.33 | 16 | 2.43 |
-| 2,000 words (16,889 characters) | 0.269 | 0.013 | 0.256 | 4.95 | 0.032 | 4.92 | 18 | 5.15 |
-| **Animated highlight: only the color changes, every frame** | | | | | | | | |
-| 10 texts | 0.081 | 0.027 | 0.054 | 0.255 | 0.045 | 0.210 | 3.1 | 0.259 |
-| 40 texts | 0.263 | 0.085 | 0.178 | 1.02 | 0.16 | 0.86 | 3.9 | 1.05 |
-| **Other** | | | | | | | | |
-| Selection drag across 40 paragraphs, one pointer move | 0.069 | 0.038 | 0.030 | 0.091 | 0.042 | 0.049 | 1.3 | 0.096 |
-| Typing in a field of 1,800 characters with 40 matches | 0.696 | 0.060 | 0.635 | 0.786 | 0.080 | 0.707 | 1.1 | 0.809 |
-| **Stress: N short paragraphs, all mounted, 10 % match** | | | | | | | | |
-| N=1,000, search query changes by one letter: 100 texts change, 100 matches | 1.38 | 0.83 | 0.54 | 6.94 | 1.24 | 5.70 | 5.0 | 7.73 |
-| N=1,000, next match | 0.220 | 0.127 | 0.093 | 0.262 | 0.126 | 0.136 | 1.2 | 0.270 |
-| N=1,000, search query change that matches nothing | 0.331 | 0.327 | 0.004 | 0.336 | 0.332 | 0.003 | 1.0 | 0.339 |
-| **N=10,000, search query changes by one letter: 1,000 texts change, 1,000 matches** | **23.2** | 15.6 | 7.5 | **82.3** | 19.3 | 63.0 | **3.6** | 91.6 |
-| N=10,000, next match | 1.35 | 0.82 | 0.54 | 1.36 | 0.74 | 0.62 | 1.0 | 1.51 |
-| N=10,000, search query change that matches nothing | 5.53 | 5.52 | 0.01 | 3.35 | 3.35 | 0.01 | 0.6 | 3.61 |
-| N=1,000, every paragraph widget is rebuilt, plugin does nothing | 1.55 | 1.54 | 0.01 | 1.59 | 1.58 | 0.01 | 1.0 | 1.98 |
-| N=1,000, the first plugin is added to a scope, or removed | 3.78 | 1.62 | 2.15 | 1.68 | 1.67 | 0.01 | 0.4 | 67.03 |
+| Case | Painter | D | E | Span | D | E | Span / painter |
+| :-- | --: | --: | --: | --: | --: | --: | --: |
+| **Lazy list of 10,000 items (about 30 on screen)** | | | | | | | |
+| Search query changes by one letter, 4 matches on screen, new highlights | 0.065 | 0.039 | 0.026 | 0.287 | 0.051 | 0.237 | 4.4 |
+| Search query changes by one letter, highlights that were shown before | 0.062 | 0.036 | 0.025 | 0.145 | 0.052 | 0.094 | 2.4 |
+| Next match | 0.094 | 0.054 | 0.039 | 0.121 | 0.058 | 0.062 | 1.3 |
+| Scroll 120 px with a search active | 0.228 | 0.070 | 0.159 | 0.229 | 0.073 | 0.156 | 1.0 |
+| **Article: 300 paragraphs of 500 characters, all mounted** | | | | | | | |
+| Search query changes by one letter, rare word: 15 texts change, 15 matches, new highlights | 0.81 | 0.64 | 0.18 | 3.45 | 0.72 | 2.73 | 4.2 |
+| Search query changes by one letter, rare word, highlights shown before | 0.78 | 0.58 | 0.19 | 1.42 | 0.67 | 0.75 | 1.8 |
+| **Search query changes by one letter, common word: all 300 texts change, about 2,400 matches** | **8.26** | 2.26 | 6.00 | **68.70** | 4.53 | 64.17 | **8.3** |
+| Next match | 0.144 | 0.074 | 0.070 | 0.244 | 0.088 | 0.156 | 1.7 |
+| **One text, the highlighted word moves** | | | | | | | |
+| 10 words (59 characters) | 0.018 | 0.008 | 0.010 | 0.061 | 0.013 | 0.048 | 3.4 |
+| 50 words (339 characters) | 0.023 | 0.009 | 0.014 | 0.148 | 0.014 | 0.134 | 6.4 |
+| 200 words (1,489 characters) | 0.037 | 0.008 | 0.029 | 0.481 | 0.014 | 0.467 | 13 |
+| 1,000 words (7,889 characters) | 0.144 | 0.012 | 0.133 | 2.35 | 0.021 | 2.33 | 16 |
+| 2,000 words (16,889 characters) | 0.269 | 0.013 | 0.256 | 4.95 | 0.032 | 4.92 | 18 |
+| **Animated highlight: only the color changes, every frame** | | | | | | | |
+| 10 texts | 0.081 | 0.027 | 0.054 | 0.255 | 0.045 | 0.210 | 3.1 |
+| 40 texts | 0.263 | 0.085 | 0.178 | 1.02 | 0.16 | 0.86 | 3.9 |
+| **Other** | | | | | | | |
+| Selection drag across 40 paragraphs, one pointer move | 0.069 | 0.038 | 0.030 | 0.091 | 0.042 | 0.049 | 1.3 |
+| Typing in a field of 1,800 characters with 40 matches | 0.696 | 0.060 | 0.635 | 0.786 | 0.080 | 0.707 | 1.1 |
+| **Stress: N short paragraphs, all mounted, 10 % match** | | | | | | | |
+| N=1,000, search query changes by one letter: 100 texts change, 100 matches | 1.38 | 0.83 | 0.54 | 6.94 | 1.24 | 5.70 | 5.0 |
+| N=1,000, next match | 0.220 | 0.127 | 0.093 | 0.262 | 0.126 | 0.136 | 1.2 |
+| N=1,000, search query change that matches nothing | 0.331 | 0.327 | 0.004 | 0.336 | 0.332 | 0.003 | 1.0 |
+| **N=10,000, search query changes by one letter: 1,000 texts change, 1,000 matches** | **23.2** | 15.6 | 7.5 | **82.3** | 19.3 | 63.0 | **3.6** |
+| N=10,000, next match | 1.35 | 0.82 | 0.54 | 1.36 | 0.74 | 0.62 | 1.0 |
+| N=10,000, search query change that matches nothing | 5.53 | 5.52 | 0.01 | 3.35 | 3.35 | 0.01 | 0.6 |
+| N=1,000, every paragraph widget is rebuilt, plugin does nothing | 1.55 | 1.54 | 0.01 | 1.59 | 1.58 | 0.01 | 1.0 |
+| N=1,000, the first plugin is added to a scope, or removed | 3.78 | 1.62 | 2.15 | 1.68 | 1.67 | 0.01 | 0.4 |
 
 What the table says:
 
 - **Where the span approach is slower, the extra time is on the engine side.** In the common-word query change on the article the Dart side grows by 2.3 ms and the engine side by 58 ms. In the moving word of 2,000 words the Dart side grows by 0.02 ms and the engine side by 4.7 ms.
 - **Where little changes, or the text is laid out anyway, the two are level**: scrolling, typing, the next match, a search query change that matches nothing, a rebuild.
 - **The painter's cost is mostly Dart for a query change** (the plugin scanning the text and sorting its matches), and that part is the same in both prototypes.
-- **Option A and Option B are within 10 % of each other**, except for the first plugin added to a scope, where Option A re-creates every text.
 
 ### 4.2 The cases in which the span approach is slower: where the engine time goes
 
@@ -522,7 +509,7 @@ SkParagraph keeps the result of shaping in a cache (`ParagraphCache.cpp`). Three
 
 The third property is why the first runs of this benchmark were too slow for color-only changes. Every paragraph ended with the same sentence, so almost none were stored. With different paragraphs:
 
-| Span B, milliseconds | Old text (not cached) | Different paragraphs | Painter |
+| Span, milliseconds | Old text (not cached) | Different paragraphs | Painter |
 | :-- | --: | --: | --: |
 | Animated highlight, 40 texts | 1.91 (layout 1.00) | 1.02 (layout 0.14) | 0.26 |
 | Animated highlight, 10 texts | 0.48 (layout 0.25) | 0.26 (layout 0.03) | 0.08 |
@@ -635,7 +622,7 @@ With the painter none of the rows is a dropped frame up to about 600 paragraphs 
 
 The work can be spread. The span search plugin has an option to give new decorations to at most N texts in a frame. This was measured with the old text, which for this case gives the same times:
 
-| Article, common word, 300 texts change, Option B | Longest frame | Frames until every highlight is there | Total |
+| Article, common word, 300 texts change | Longest frame | Frames until every highlight is there | Total |
 | :-- | :-- | :-- | :-- |
 | All at once | 58 ms | 1 | 58 ms |
 | At most 50 texts a frame | 11.7 ms | 7 | 62 ms |
@@ -649,7 +636,7 @@ The rule was the query change on the page of 10,000 paragraphs inside 16.6 ms of
 
 ### 4.8 By the number of matches
 
-The article above has 300 paragraphs and about 2,400 matches, eight in a paragraph. These cases ask what the number of matches does. Painter and Option A only. Option B was not run, because the two options are within 10 % of each other everywhere else.
+The article above has 300 paragraphs and about 2,400 matches, eight in a paragraph. These cases ask what the number of matches does. **The span numbers of this section were measured with the widget-layer version (Option A, [Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a)), not with the version of the rest of this report.** Where highlights change, Option A was up to 11 % slower than Option B in the cases of Section 4.1, so the numbers here are used as they are and may be that much too high.
 
 - **300 matches in 300 paragraphs**: the article, with one match in every paragraph.
 - **1,000 matches in 300 paragraphs**: the article, with three or four matches in every paragraph.
@@ -657,7 +644,7 @@ The article above has 300 paragraphs and about 2,400 matches, eight in a paragra
 
 The query is a different part of the matching word in every round, so every highlight is new. Files: [cpu_matches](./examples/text_plugins/benchmark_results/cpu_matches/).
 
-| Case | Painter | D | E | Span A | D | E | Span / painter |
+| Case | Painter | D | E | Span | D | E | Span / painter |
 | :-- | --: | --: | --: | --: | --: | --: | --: |
 | **300 matches in 300 paragraphs**, search query changes by one letter | **5.02** | 1.47 | 3.55 | **68.27** | 3.70 | 64.57 | **14** |
 | 300 matches in 300 paragraphs, next match | 0.144 | 0.076 | 0.068 | 0.430 | 0.094 | 0.337 | 3.0 |
@@ -668,7 +655,7 @@ The query is a different part of the matching word in every round, so every high
 
 Where the time of the span rows goes, in milliseconds:
 
-| Span A | Text plugin machinery (Dart) | Build paragraph | `Paragraph.layout` | Draw text | Layout phase | Paint phase |
+| Span | Text plugin machinery (Dart) | Build paragraph | `Paragraph.layout` | Draw text | Layout phase | Paint phase |
 | :-- | --: | --: | --: | --: | --: | --: |
 | 300 matches in 300 paragraphs, query change | 0.51 | 4.39 | **50.96** | 6.23 | 56.98 | 7.48 |
 | 1,000 matches in 300 paragraphs, query change | 0.94 | 5.62 | **52.46** | 8.61 | 60.09 | 9.55 |
@@ -689,7 +676,7 @@ Section 4.5 says that the cost goes away if a highlight does not become a new pa
 
 **What was built.** Behind a flag (`debugPaintHighlightsInFramework`, or `--dart-define=TEXT_HIGHLIGHT_PAINT=framework`), a decoration that sets nothing but a background color is not put into the span. `TextDelegateSet.decorate` keeps it in a list. `RenderParagraph` and `RenderEditable` ask the paragraph they already have for the boxes of each range and draw a rectangle for each, right before they paint the text. A change of such a decoration marks the render object as needing paint, and nothing else. Every other decoration (an underline, a weight, a recognizer, a replacement) goes into the span as before. The plugin API and the plugins are unchanged. It is 95 lines, and it is tested in both options (measured in Option B only).
 
-**Result.** The article, 300 paragraphs of 500 characters, Option B, milliseconds for one round:
+**Result.** The article, 300 paragraphs of 500 characters, milliseconds for one round:
 
 | Case | Painter | Span | Span, framework paints the background |
 | :-- | --: | --: | --: |
@@ -776,34 +763,59 @@ Not tried: the web engine, complex scripts beyond Arabic and Hebrew, and vertica
 Defects that these tests found. Each is a trap of the approach, and each is fixed:
 
 1. A span's `children` list has the type the app gave it. `EditableText` builds a `List<TextSpan>`, and adding a placeholder to a copy threw.
-2. Option B must not replace the span as soon as a plugin asks. A selection that changes during a drag reads the boxes of the text right after it notifies, and the text then needs layout. Option B now applies decorations at the start of the next frame.
+2. The render object must not replace the span as soon as a plugin asks. A selection that changes during a drag reads the boxes of the text right after it notifies, and the text then needs layout. It now applies decorations at the start of the next frame.
 3. `OverlayPortalController.show()` cannot be called during a frame, so a `WidgetSpan` anchor keeps its portal shown at all times.
 4. A range can cut a surrogate pair ([Section 5](#5-what-a-span-split-does-to-the-text)).
 
 ---
 
-## 7. The two span options, A and B
+## 7. Another way to build the span: in the widget layer (Option A)
 
-| | A, widget layer | B, render layer |
+Everywhere else in this report the render object builds the decorated span (Option B). The prototype also has a second version, behind a switch, in which the widget layer builds it. **The plugin API is the same.** A plugin runs on either without a change. This section is the one place that describes the second version.
+
+**How it works.** `Text` and `EditableText` put a widget, `TextPluginSpanBuilder`, around their render object widget when a plugin is in scope. In its `build` it calls `didAddText` or `didUpdateText`, then `buildDecorations`, merges the result, and builds the text with the decorated span. `markNeedsDecoration()` is a `setState` of that one widget.
+
+**Why it exists.** A render object cannot create widgets. A decoration that puts a widget into the text (`replacement: WidgetSpan(...)`), and the host for stage 3 widgets, need the span to be built where widgets are built. So all of stage 3 ([Section 10](#10-stage-3-widgets)) runs on this version.
+
+What differs for someone who uses it:
+
+| | Option A, widget layer | Option B, render layer (the rest of this report) |
 | :-- | :-- | :-- |
-| Search query changes by one letter, article of 300 paragraphs, common word | 72 ms | 69 ms |
-| First plugin added to 1,000 texts, or removed | 67 ms, every text is re-created | 1.7 ms |
-| First plugin added to 10,000 texts (stopwatch, earlier run) | 804 ms, every text is re-created | 51 ms |
-| Cost on a rebuild without changes | About 1 µs per text | None measured |
-| Decorates a `RichText` created directly | No | Yes |
-| What `RichText.text` holds | The decorated span | The app's span |
-| Can insert a `WidgetSpan` | Yes | No, asserts |
+| Who applies the decorations | `Text` and `EditableText`, in `build`, through a `TextPluginSpanBuilder` around the render object widget | `RenderParagraph` and `RenderEditable`, through `TextDelegateHostMixin` |
+| What the app sees in `RichText.text` and `RenderParagraph.text` | The decorated span | The span that the app made |
+| A `RichText` that the app creates directly | Not decorated | Decorated |
+| `markNeedsDecoration()` | Rebuilds the widget of that text | The render object applies the new decorations at the start of the next frame, with no rebuild |
+| `replacement` and `TextWidgetPlugin` | Work | An assertion fails: a render object cannot create widgets |
+| An extra widget for each text | Yes, when a plugin is in scope | No |
+| Adding the first plugin to a scope | Every text below is created again | Nothing is created again |
 | Can host stage 3 widgets | Yes, the wrapper is the host | Not built |
-| Precise invalidation of one text | Yes, a `setState` of one wrapper | Yes |
-| When a requested decoration is applied | Next build | Start of the next frame |
+| Cost on a rebuild without changes | About 1 µs per text | None measured |
 
-For decoration and interaction, B is better on every row. A exists for inline widgets. If spans were chosen, the natural shape is B, with A's wrapper only around a text that has a widget on it.
+What it costs, in milliseconds for one round, from the same runs as [Section 4.1](#41-every-case-time-dart-side-engine-side). The full list is in `benchmark_results/cpu/span_a/summary.tsv`.
+
+| Case | Painter | Option B | Option A |
+| :-- | --: | --: | --: |
+| Search query changes by one letter, 4 matches on screen, new highlights | 0.065 | 0.287 | 0.307 |
+| Search query changes by one letter, common word: all 300 texts change, about 2,400 matches | 8.26 | 68.70 | 72.33 |
+| 2,000 words (16,889 characters) | 0.269 | 4.95 | 5.15 |
+| 40 texts | 0.263 | 1.02 | 1.05 |
+| Typing in a field of 1,800 characters with 40 matches | 0.696 | 0.786 | 0.809 |
+| N=10,000, search query changes by one letter: 1,000 texts change, 1,000 matches | 23.2 | 82.3 | 91.6 |
+| N=1,000, every paragraph widget is rebuilt, plugin does nothing | 1.55 | 1.59 | 1.98 |
+| N=1,000, the first plugin is added to a scope, or removed | 3.78 | 1.68 | 67.03 |
+
+- **Where highlights change, the two are within about 11 % of each other**, with Option A the slower one (72.3 against 68.7 ms, 91.6 against 82.3 ms).
+- **A rebuild of every paragraph widget without any change costs 25 % more with Option A** (1.98 against 1.59 ms for 1,000 texts), because of the extra widget.
+- **Adding the first plugin to a scope re-creates every text with Option A**, because the wrapper widget appears around each of them: 67 ms for 1,000 texts, and 804 ms for 10,000 in an earlier stopwatch run, against 1.7 ms and 51 ms.
+- The cases by number of matches ([Section 4.8](#48-by-the-number-of-matches)) were measured with Option A only.
+
+**Which one.** For decoration and interaction, Option B is better on every row: the app does not see the decorated span, every text is covered, and nothing is re-created. Option A exists for inline widgets. If spans were chosen, the natural shape is Option B, with the wrapper of Option A only around a text that has a widget on it. That combination was not built.
 
 ---
 
 ## 8. The lifecycle at build time
 
-On this branch `didAddText` and `didUpdateText` run before `buildDecorations` for the same text, in both options. They run while the text is built (Option A) or when the render object is given its span (Option B), in both cases before layout.
+On this branch `didAddText` and `didUpdateText` run before `buildDecorations` for the same text. They run when the render object is given its span, before layout.
 
 **Why they can run before layout.** A plugin only reads the text in these callbacks, and the text is known as soon as the app has built the `Text` widget. **Why they have to.** A decoration becomes part of the span, and the span is what is laid out. A painter is only needed before paint, so the painter prototype can tell a plugin later, at the end of the layout of the text.
 
@@ -824,7 +836,7 @@ The port sorts all texts that have matches whenever the order is stale. The pain
 
 ### One frame of stale color for the active match
 
-This was first read from the code of the port, and then confirmed by a test, `examples/text_plugins/test/active_match_lag_test.dart`, in both options. The test reads the styles of the span that is laid out in each frame. It was not looked at on a screen. The same test on the painter branch shows the right color in the first frame.
+This was first read from the code of the port, and then confirmed by a test, `examples/text_plugins/test/active_match_lag_test.dart`. The test reads the styles of the span that is laid out in each frame. It was not looked at on a screen. The same test on the painter branch shows the right color in the first frame.
 
 The decorations of a text are built in step 1, with the active match that the plugin knows at that moment. The active match is chosen in step 2, at the end of the frame. If it changes, the texts that are affected are decorated again in the next frame. So for one frame the new active match has the color of an ordinary match, and the old one still has the active color.
 
@@ -838,7 +850,7 @@ It happens when a change to the texts *during a frame* changes which match is ac
 | A text appears after the user pressed next or previous | No. The active match is pinned |
 | The user types a query, or presses next or previous | No delay. These happen between frames, and the plugin chooses the active match right away |
 
-What the test recorded, for Option A and Option B alike:
+What the test recorded:
 
 | Situation | Span, the frame in which the text appears | Span, the next frame | Painter, the frame in which the text appears |
 | :-- | :-- | :-- | :-- |
@@ -862,7 +874,7 @@ This timing belongs to spans. It does not carry over to the painter, whose callb
 
 ## 9. Stage 2: interaction
 
-[stage2_test.dart](./examples/text_plugins/test/stage2_test.dart), 32 tests, each on both options.
+[stage2_test.dart](./examples/text_plugins/test/stage2_test.dart), 32 tests. Each also runs on the widget-layer version.
 
 | Need | With spans | Test |
 | :-- | :-- | :-- |
@@ -898,7 +910,7 @@ The cost of S-1 matters less here than in stage 1. A link or a label changes whe
 
 ## 10. Stage 3: widgets
 
-[stage3_test.dart](./examples/text_plugins/test/stage3_test.dart), 26 tests, Option A. **S1** replaces the range with a `WidgetSpan`. **S2** inserts a `WidgetSpan` of no size and places things relative to it. **S3** leaves the text alone and lets a host place widgets on ranges, as the painter stage 3 does.
+[stage3_test.dart](./examples/text_plugins/test/stage3_test.dart), 26 tests. All of stage 3 needs the widget-layer version ([Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a)), because a render object cannot create widgets. **S1** replaces the range with a `WidgetSpan`. **S2** inserts a `WidgetSpan` of no size and places things relative to it. **S3** leaves the text alone and lets a host place widgets on ranges, as the painter stage 3 does.
 
 | | S1, replacement | S2, anchor | S3, host |
 | :-- | :-- | :-- | :-- |
@@ -926,7 +938,7 @@ Three shapes are coherent.
 
 **Shape 1: painter for stage 1, then the annotation and host designs.** This is the current RFC. It is the choice if decoration has to be cheap at any page size, has to look designed, and must never be able to disturb the app's text. Its price is three mechanisms over three stages and the largest API.
 
-**Shape 2: spans in the render layer (Option B) for stages 1 and 2, a host for stage 3.** One data class covers decoration and interaction. It is the choice if the value of text plugins is mainly "restyle and annotate text with almost no new API", pages that are fully mounted are of moderate size, and a plugin that changes hundreds of texts can be expected to spread the work. Its price is S-1 to S-3 on big pages, flat shapes, and the limits in text fields. It would still need something else for links in editable fields and for focus.
+**Shape 2: spans for stages 1 and 2, a host for stage 3.** One data class covers decoration and interaction. It is the choice if the value of text plugins is mainly "restyle and annotate text with almost no new API", pages that are fully mounted are of moderate size, and a plugin that changes hundreds of texts can be expected to spread the work. Its price is S-1 to S-3 on big pages, flat shapes, and the limits in text fields. It would still need something else for links in editable fields and for focus.
 
 **Shape 3: both in one plugin API.** A plugin may return decorations *and* set painters. Spans for what only spans can do (S+2, S+3, S+5, S+6), a painter for shapes and for anything that changes often. The two do not conflict as long as no decoration replaces text, because offsets stay the same. This was not built. Its price is that the framework carries both, and a plugin author has to know which to use.
 
@@ -937,7 +949,7 @@ What tips the choice:
 | Find-in-page on long pages with every match highlighted at once, on low-end devices | Painter |
 | The look of the highlight (rounded, padded, bordered) | Painter |
 | Never touching the app's spans | Painter |
-| The smallest API and the least new machinery | Span, Option B |
+| The smallest API and the least new machinery | Span |
 | Recoloring or restyling the text itself | Span |
 | Links, cursors and labels in static text soon, without a second design | Span |
 | Text fields treated like any other text | Painter, plus its stage 2 and 3 |
