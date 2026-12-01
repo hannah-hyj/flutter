@@ -674,7 +674,7 @@ bool Canvas::AttemptColorFilterOptimization(
     auto atlas_contents = std::make_shared<ColorFilterAtlasContents>();
     atlas_contents->SetGeometry(&geometry);
     atlas_contents->SetAlpha(paint.color.alpha);
-    impeller::ColorMatrix color_matrix;
+    impeller::ColorMatrix color_matrix{};
     matrix_filter->get_matrix(color_matrix.array);
     atlas_contents->SetMatrix(color_matrix);
 
@@ -1814,17 +1814,13 @@ std::optional<Rect> Canvas::GetLocalCoverageLimit() const {
 
   // The maximum coverage of the subpass. Subpasses textures should never
   // extend outside the parent pass texture or the current clip coverage.
-  std::optional<Rect> maybe_coverage_limit =
-      Rect::MakeOriginSize(GetGlobalPassPosition(),
-                           Size(back_texture->GetSize()))
-          .Intersection(current_clip_coverage);
-
-  if (!maybe_coverage_limit.has_value() || maybe_coverage_limit->IsEmpty()) {
-    return std::nullopt;
-  }
-
-  return maybe_coverage_limit->Intersection(
-      Rect::MakeSize(render_target_.GetRenderTargetSize()));
+  //
+  // Do not intersect with the root render target. Inside a subpass, content
+  // outside the root RT can still end up on-screen (e.g. an ancestor image
+  // filter translates it).
+  return Rect::MakeOriginSize(GetGlobalPassPosition(),
+                              Size(back_texture->GetSize()))
+      .Intersection(current_clip_coverage);
 }
 
 void Canvas::SaveLayer(const Paint& paint,
@@ -1971,6 +1967,7 @@ void Canvas::SaveLayer(const Paint& paint,
     backdrop_filter_contents->SetEffectTransform(
         transform_stack_.back().transform.Basis());
     backdrop_filter_contents->SetLocalToPassTransform(
+        Matrix::MakeTranslation(Vector3(-GetGlobalPassPosition())) *
         transform_stack_.back().transform);
     backdrop_filter_contents->SetRenderingMode(
         transform_stack_.back().transform.HasTranslation()
@@ -2224,8 +2221,7 @@ bool Canvas::AttemptBlurredTextOptimization(
   //              https://github.com/flutter/flutter/issues/133297
   std::shared_ptr<FilterContents> filter =
       paint.mask_blur_descriptor->CreateMaskBlur(
-          FilterInput::Make(text_contents),
-          /*is_solid_color=*/true, GetCurrentTransform());
+          FilterInput::Make(text_contents), GetCurrentTransform());
 
   TextFrameFingerprint fingerprint = ComputeTextFrameFingerprint(*text_frame);
   TextShadowCache::TextShadowCacheKey cache_key(
@@ -2255,7 +2251,7 @@ void Canvas::DrawTextFrame(const std::shared_ptr<TextFrame>& text_frame,
   Scalar max_scale = GetCurrentTransform().GetMaxBasisLengthXY();
   if (max_scale * text_frame->GetRuns()[0].GetFont().GetMetrics().point_size >
       kMaxTextScale) {
-    fml::StatusOr<flutter::DlPath> path = text_frame->GetPath();
+    absl::StatusOr<flutter::DlPath> path = text_frame->GetPath();
     if (path.ok()) {
       Save(1);
       Concat(Matrix::MakeTranslation(position));
@@ -2610,6 +2606,17 @@ std::shared_ptr<Texture> Canvas::FlipBackdrop(Point global_pass_position,
   RenderPass& current_render_pass =
       *render_passes_.back().GetInlinePassContext()->GetRenderPass();
 
+  // If the current pass already contains the backdrop, which only happens when
+  // MSAA is not available, the eager restore below is unnecessary and would
+  // draw the texture into itself, which is undefined behavior.
+  const ColorAttachment color0 =
+      current_render_pass.GetRenderTarget().GetColorAttachment(0);
+  const bool contents_already_present = color0.texture == input_texture;
+  FML_DCHECK(!contents_already_present ||
+             color0.load_action == LoadAction::kLoad)
+      << "A pass writing to the backdrop texture must load it, otherwise the "
+         "backdrop is dropped from the frame.";
+
   // Eagerly restore the BDF contents.
 
   // If the pass context returns a backdrop texture, we need to draw it to the
@@ -2617,20 +2624,22 @@ std::shared_ptr<Texture> Canvas::FlipBackdrop(Point global_pass_position,
   // memory than storing/loading large MSAA textures. Also, it's not possible
   // to blit the non-MSAA resolve texture of the previous pass to MSAA
   // textures (let alone a transient one).
-  Rect size_rect = Rect::MakeSize(input_texture->GetSize());
-  auto msaa_backdrop_contents = TextureContents::MakeRect(size_rect);
-  msaa_backdrop_contents->SetStencilEnabled(false);
-  msaa_backdrop_contents->SetLabel("MSAA backdrop");
-  msaa_backdrop_contents->SetSourceRect(size_rect);
-  msaa_backdrop_contents->SetTexture(input_texture);
+  if (!contents_already_present) {
+    Rect size_rect = Rect::MakeSize(input_texture->GetSize());
+    auto msaa_backdrop_contents = TextureContents::MakeRect(size_rect);
+    msaa_backdrop_contents->SetStencilEnabled(false);
+    msaa_backdrop_contents->SetLabel("MSAA backdrop");
+    msaa_backdrop_contents->SetSourceRect(size_rect);
+    msaa_backdrop_contents->SetTexture(input_texture);
 
-  Entity msaa_backdrop_entity;
-  msaa_backdrop_entity.SetContents(std::move(msaa_backdrop_contents));
-  msaa_backdrop_entity.SetBlendMode(BlendMode::kSrc);
-  msaa_backdrop_entity.SetClipDepth(std::numeric_limits<uint32_t>::max());
-  if (!msaa_backdrop_entity.Render(renderer_, current_render_pass)) {
-    VALIDATION_LOG << "Failed to render MSAA backdrop entity.";
-    return nullptr;
+    Entity msaa_backdrop_entity;
+    msaa_backdrop_entity.SetContents(std::move(msaa_backdrop_contents));
+    msaa_backdrop_entity.SetBlendMode(BlendMode::kSrc);
+    msaa_backdrop_entity.SetClipDepth(std::numeric_limits<uint32_t>::max());
+    if (!msaa_backdrop_entity.Render(renderer_, current_render_pass)) {
+      VALIDATION_LOG << "Failed to render MSAA backdrop entity.";
+      return nullptr;
+    }
   }
 
   // Restore any clips that were recorded before the backdrop filter was

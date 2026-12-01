@@ -628,6 +628,12 @@ enum EngineSemanticsRole {
 
   /// A graphic object that can be incremented or decremented as a slider.
   slider,
+
+  /// A widget that allows the user to select one or more items from a list of choices.
+  listBox,
+
+  /// A selectable item in a [listBox].
+  option,
 }
 
 /// Responsible for setting the `role` ARIA attribute, for attaching
@@ -896,6 +902,12 @@ abstract class SemanticRole {
   /// the object.
   @mustCallSuper
   void update() {
+    if (semanticsObject.isAccessibilityFocusBlocked && !semanticsObject.hasChildren) {
+      setAttribute('aria-hidden', 'true');
+    } else {
+      removeAttribute('aria-hidden');
+    }
+
     if (semanticsObject.isValidationResultDirty) {
       updateValidationResult();
     }
@@ -1025,13 +1037,15 @@ abstract class SemanticRole {
   bool get isDisposed => _isDisposed;
   bool _isDisposed = false;
 
-  /// Whether any ancestor of [semanticsObject] has the [EngineSemanticsRole.menu]
-  /// or [EngineSemanticsRole.menuBar] role.
-  bool get hasMenuAncestor {
+  /// Whether any ancestor of [semanticsObject] has the [EngineSemanticsRole.menu],
+  /// [EngineSemanticsRole.menuBar], or [EngineSemanticsRole.listBox] role.
+  bool get hasMenuOrListBoxAncestor {
     SemanticsObject? current = semanticsObject.parent;
     while (current != null) {
       final EngineSemanticsRole? kind = current.semanticRole?.kind;
-      if (kind == EngineSemanticsRole.menu || kind == EngineSemanticsRole.menuBar) {
+      if (kind == EngineSemanticsRole.menu ||
+          kind == EngineSemanticsRole.menuBar ||
+          kind == EngineSemanticsRole.listBox) {
         return true;
       }
       current = current.parent;
@@ -1091,17 +1105,28 @@ final class GenericRole extends SemanticRole {
 
   @override
   void update() {
+    if (semanticsObject.isAccessibilityFocusBlocked) {
+      if (semanticsObject.hasChildren) {
+        setAriaRole('none');
+      } else {
+        removeAttribute('role');
+      }
+      super.update();
+      return;
+    }
+
     if (!semanticsObject.hasLabel) {
       // The node didn't get a more specific role, and it has no label. It is
       // likely that this node is simply there for positioning its children and
       // has no other role for the screen reader to be aware of. Normally the
       // element does not need a `role` attribute at all, except when nested
-      // inside a menu/menubar (such as the outer ListView semantics node in
-      // DropdownButton), where omitting `role="none"` causes the browser to
-      // expose the element as an extra generic child of `role="menu"`.
+      // inside a menu, menubar, or listbox (such as the outer ListView
+      // semantics node in DropdownButton or an Autocomplete options list),
+      // where omitting `role="none"` causes the browser to expose the element
+      // as an extra generic child of the container.
       super.update();
       semanticsObject.owner.addOneTimePostUpdateCallback(() {
-        if (!semanticsObject.hasLabel && !semanticsObject.isTappable && hasMenuAncestor) {
+        if (!semanticsObject.hasLabel && !semanticsObject.isTappable && hasMenuOrListBoxAncestor) {
           setAriaRole('none');
         } else {
           removeAttribute('role');
@@ -1119,6 +1144,7 @@ final class GenericRole extends SemanticRole {
     //   In HTML text has no ARIA role. It's just a DOM node with text inside
     //   it. Previously, role="text" was used, but it was only supported by
     //   Safari, and it was removed starting Safari 17.
+
     if (semanticsObject.hasChildren) {
       labelAndValue!.preferredRepresentation = LabelRepresentation.ariaLabel;
       setAriaRole('group');
@@ -1134,6 +1160,9 @@ final class GenericRole extends SemanticRole {
 
   @override
   bool focusAsRouteDefault() {
+    if (semanticsObject.isAccessibilityFocusBlocked) {
+      return false;
+    }
     // Case 1: current node has input focus. Let the input focus system decide
     // default focusability.
     if (semanticsObject.isFocusable) {
@@ -1762,8 +1791,11 @@ class SemanticsObject {
   /// Whether [actions] contains the given action.
   bool hasAction(ui.SemanticsAction action) => (_actions! & action.index) != 0;
 
+  /// Whether accessibility focus on this node is blocked.
+  bool get isAccessibilityFocusBlocked => flags.isAccessibilityFocusBlocked;
+
   /// Whether this object represents a widget that can receive input focus.
-  bool get isFocusable => flags.isFocused != ui.Tristate.none;
+  bool get isFocusable => flags.isFocused != ui.Tristate.none && !isAccessibilityFocusBlocked;
 
   /// Whether this object currently has input focus.
   ///
@@ -2103,14 +2135,7 @@ class SemanticsObject {
     // is determined by the DOM order of elements.
     final childrenInRenderOrder = <SemanticsObject>[];
     for (var i = 0; i < childCount; i++) {
-      final SemanticsObject? child = owner._semanticsTree[childrenInTraversalOrder[i]];
-      assert(
-        child != null,
-        'Child #${childrenInTraversalOrder[i]} is missing in the semantics tree.',
-      );
-      if (child != null) {
-        childrenInRenderOrder.add(child);
-      }
+      childrenInRenderOrder.add(owner._semanticsTree[childrenInTraversalOrder[i]]!);
     }
 
     // The z-index determines hit testing. Technically, it also affects paint
@@ -2123,16 +2148,11 @@ class SemanticsObject {
     final bool zIndexMatters = childCount > 1;
     if (zIndexMatters) {
       for (var i = 0; i < childCount; i++) {
-        final SemanticsObject? child = owner._semanticsTree[childrenInHitTestOrder[i]];
-        assert(
-          child != null,
-          'Child #${childrenInHitTestOrder[i]} is missing in the semantics tree.',
-        );
-        if (child != null) {
-          // Invert the z-index because hit-test order is inverted with respect to
-          // paint order.
-          child.element.style.zIndex = '${childCount - i}';
-        }
+        final SemanticsObject child = owner._semanticsTree[childrenInHitTestOrder[i]]!;
+
+        // Invert the z-index because hit-test order is inverted with respect to
+        // paint order.
+        child.element.style.zIndex = '${childCount - i}';
       }
     }
 
@@ -2287,6 +2307,10 @@ class SemanticsObject {
         return EngineSemanticsRole.list;
       case ui.SemanticsRole.listItem:
         return EngineSemanticsRole.listItem;
+      case ui.SemanticsRole.listBox:
+        return EngineSemanticsRole.listBox;
+      case ui.SemanticsRole.option:
+        return EngineSemanticsRole.option;
       case ui.SemanticsRole.complementary:
         return EngineSemanticsRole.complementary;
       case ui.SemanticsRole.contentInfo:
@@ -2360,6 +2384,8 @@ class SemanticsObject {
       EngineSemanticsRole.link => SemanticLink(this),
       EngineSemanticsRole.list => SemanticList(this),
       EngineSemanticsRole.listItem => SemanticListItem(this),
+      EngineSemanticsRole.listBox => SemanticListBox(this),
+      EngineSemanticsRole.option => SemanticOption(this),
       EngineSemanticsRole.heading => SemanticHeading(this),
       EngineSemanticsRole.header => SemanticHeader(this),
       EngineSemanticsRole.tab => SemanticTab(this),
@@ -2396,6 +2422,11 @@ class SemanticsObject {
     SemanticRole? currentSemanticRole = semanticRole;
     final EngineSemanticsRole kind = _getEngineSemanticsRole();
     final DomElement? previousElement = semanticRole?.element;
+    final DomElement? previouslyFocusedElement = domDocument.activeElement;
+    final bool hadSubtreeFocus =
+        previouslyFocusedElement != null &&
+        previousElement != null &&
+        previousElement.contains(previouslyFocusedElement);
 
     if (currentSemanticRole != null) {
       if (currentSemanticRole.kind == kind) {
@@ -2426,15 +2457,24 @@ class SemanticsObject {
 
     // Reparent element.
     if (previousElement != element) {
+      final DomElement? parent = previousElement?.parent;
+      if (parent != null) {
+        parent.insertBefore(element, previousElement);
+      }
       if (_currentChildrenInRenderOrder != null) {
         for (final SemanticsObject child in _currentChildrenInRenderOrder!) {
           element.append(child.element);
         }
       }
-      final DomElement? parent = previousElement?.parent;
       if (parent != null) {
-        parent.insertBefore(element, previousElement);
         previousElement!.remove();
+      }
+      if (hadSubtreeFocus && domDocument.activeElement != previouslyFocusedElement) {
+        if (element.contains(previouslyFocusedElement)) {
+          previouslyFocusedElement.focusWithoutScroll();
+        } else {
+          element.focusWithoutScroll();
+        }
       }
     }
   }
@@ -2554,11 +2594,7 @@ class SemanticsObject {
     final double translateY = -_rect!.top + verticalScrollAdjustment;
 
     for (final int childIndex in _childrenInTraversalOrder!) {
-      final SemanticsObject? child = owner._semanticsTree[childIndex];
-      assert(child != null, 'Child #$childIndex is missing in the semantics tree.');
-      if (child == null) {
-        continue;
-      }
+      final SemanticsObject child = owner._semanticsTree[childIndex]!;
 
       if (child.horizontalAdjustmentFromParent != translateX ||
           child.verticalAdjustmentFromParent != translateY) {
@@ -2698,11 +2734,8 @@ class SemanticsObject {
         'tree has been established. However, child #$childId does not have its '
         'SemanticsNode created at the time this method was called.',
       );
-      if (child == null) {
-        continue;
-      }
 
-      if (!child._visitDepthFirstInTraversalOrder(callback)) {
+      if (!child!._visitDepthFirstInTraversalOrder(callback)) {
         return false;
       }
     }
@@ -2712,6 +2745,12 @@ class SemanticsObject {
 
   /// Recursively visits the tree rooted at `this` node in depth-first fashion
   /// in traversal order but can skip a subtree.
+  ///
+  /// Calls [searchSubtree] for `this` node, then for all of its descendants.
+  /// If [searchSubtree] returns false for a node, that node's descendants are
+  /// skipped, but the traversal continues with the node's siblings. This is
+  /// different from [_visitDepthFirstInTraversalOrder], which stops the entire
+  /// traversal as soon as the callback returns false.
   void _visitDepthFirstInTraversalOrderCanSkipSubtree(
     bool Function(SemanticsObject) searchSubtree,
   ) {
@@ -2736,11 +2775,12 @@ class SemanticsObject {
         'tree has been established. However, child #$childId does not have its '
         'SemanticsNode created at the time this method was called.',
       );
-      if (child == null) {
-        continue;
-      }
 
-      child._visitDepthFirstInTraversalOrderCanSkipSubtree(searchSubtree);
+      // Recurse with the subtree-skipping variant. Recursing with
+      // _visitDepthFirstInTraversalOrder would turn a "skip this subtree" into
+      // "stop visiting this node's remaining siblings" for every node that is
+      // two or more levels below `this`.
+      child!._visitDepthFirstInTraversalOrderCanSkipSubtree(searchSubtree);
     }
 
     return;
@@ -2929,7 +2969,7 @@ class EngineSemantics {
         return;
       } else {
         // Running a real app. Auto-enable engine semantics.
-        semanticsHelper.dispose(); // placeholder no longer needed
+        semanticsHelper.retirePlaceholders(); // placeholder no longer needed
         semanticsEnabled = true;
       }
     }
@@ -3325,45 +3365,41 @@ class EngineSemanticsOwner {
     // later used to fix the parent-child and sibling relationships between
     // objects.
     final List<SemanticsNodeUpdate> nodeUpdates = update._nodeUpdates!;
-    try {
-      for (final nodeUpdate in nodeUpdates) {
-        final SemanticsObject object = getOrCreateObject(nodeUpdate.id);
-        object.updateSelf(nodeUpdate);
-      }
-
-      final nodesWithDirtyPositionsAndSizes = <SemanticsObject>{};
-      // Second, fix the tree structure. This is moved out into its own loop,
-      // because each object's own information must be updated first.
-      for (final nodeUpdate in nodeUpdates) {
-        final SemanticsObject object = _semanticsTree[nodeUpdate.id]!;
-        try {
-          object.updateChildren();
-
-          if (object.isRectDirty ||
-              object.isTransformDirty ||
-              object.isScrollPositionDirty ||
-              object.isChildrenInTraversalOrderDirty) {
-            nodesWithDirtyPositionsAndSizes.add(object);
-
-            object.recomputeChildrenAdjustment(nodesWithDirtyPositionsAndSizes);
-          }
-        } finally {
-          object._dirtyFields = 0;
-        }
-      }
-
-      for (final node in nodesWithDirtyPositionsAndSizes) {
-        node.recomputePositionAndSize();
-      }
-
-      final SemanticsObject? root = _semanticsTree[0];
-      if (root != null && _rootSemanticsElement == null) {
-        _rootSemanticsElement = root.element;
-        semanticsHost.append(root.element);
-      }
-    } finally {
-      _finalizeTree();
+    for (final nodeUpdate in nodeUpdates) {
+      final SemanticsObject object = getOrCreateObject(nodeUpdate.id);
+      object.updateSelf(nodeUpdate);
     }
+
+    final nodesWithDirtyPositionsAndSizes = <SemanticsObject>{};
+    // Second, fix the tree structure. This is moved out into its own loop,
+    // because each object's own information must be updated first.
+    for (final nodeUpdate in nodeUpdates) {
+      final SemanticsObject object = _semanticsTree[nodeUpdate.id]!;
+      object.updateChildren();
+
+      if (object.isRectDirty ||
+          object.isTransformDirty ||
+          object.isScrollPositionDirty ||
+          object.isChildrenInTraversalOrderDirty) {
+        nodesWithDirtyPositionsAndSizes.add(object);
+
+        object.recomputeChildrenAdjustment(nodesWithDirtyPositionsAndSizes);
+      }
+
+      object._dirtyFields = 0;
+    }
+
+    for (final node in nodesWithDirtyPositionsAndSizes) {
+      node.recomputePositionAndSize();
+    }
+
+    final SemanticsObject root = _semanticsTree[0]!;
+    if (_rootSemanticsElement == null) {
+      _rootSemanticsElement = root.element;
+      semanticsHost.append(root.element);
+    }
+
+    _finalizeTree();
 
     assert(() {
       // Validate that the node map only contains live elements, i.e. descendants
@@ -3431,30 +3467,23 @@ AFTER: $description
   /// resources.
   ///
   /// The object remains usable after this operation, but because the previous
-  /// semantics tree is completely removed, partial udpates will not succeed as
+  /// semantics tree is completely removed, partial updates will not succeed as
   /// they rely on the prior state of the tree. There is no distinction between
   /// a full update and partial update, so the failure may be cryptic.
   void reset() {
-    try {
-      for (final SemanticsObject object in _semanticsTree.values.toList()) {
-        object.dispose();
-      }
-      if (_oneTimePostUpdateCallbacks.isNotEmpty) {
-        _phase = SemanticsUpdatePhase.postUpdate;
-        for (final ui.VoidCallback callback in _oneTimePostUpdateCallbacks) {
-          callback();
-        }
-      }
-    } finally {
-      _rootSemanticsElement?.remove();
-      _rootSemanticsElement = null;
-      _semanticsTree.clear();
-      _attachments.clear();
-      _detachments.clear();
-      _phase = SemanticsUpdatePhase.idle;
-      _oneTimePostUpdateCallbacks.clear();
-      _hasNodeRequestingFocus = false;
+    final List<int> keys = _semanticsTree.keys.toList();
+    final int len = keys.length;
+    for (var i = 0; i < len; i++) {
+      _detachObject(keys[i]);
     }
+    _finalizeTree();
+    _rootSemanticsElement?.remove();
+    _rootSemanticsElement = null;
+    _semanticsTree.clear();
+    _attachments.clear();
+    _detachments.clear();
+    _phase = SemanticsUpdatePhase.idle;
+    _oneTimePostUpdateCallbacks.clear();
   }
 
   /// True, if any semantics node requested focus explicitly during the latest
