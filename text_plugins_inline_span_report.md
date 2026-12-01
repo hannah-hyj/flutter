@@ -327,7 +327,7 @@ Every item points at a test, a measurement or an image.
 | S-12 | **Hover is per piece.** One range that another plugin split reports enter and exit three times | `hover: a link that another plugin splits` |
 | S-13 | **Selection needed a change in `RenderParagraph`** to survive a decoration. Without it, a highlight clears the user's selection | `H2` |
 | S-14 | **Option A has costs of its own**: a widget around every text, every text re-created when the first plugin is added (0.8 s for 10,000), and no decoration for a `RichText` that an app creates directly. **Option B cannot insert widgets** | [Section 7](#7-the-two-span-options-a-and-b) |
-| S-15 | **The document order is not known in a lifecycle callback.** The search plugin sorts later. The active-match color for a text that scrolls in is one frame late | [Section 8](#8-the-lifecycle-at-build-time) |
+| S-15 | **The document order is not known in a lifecycle callback.** The search plugin sorts later, on demand. When a text that arrives during a frame changes which match is active, the colors of the old and the new active match are stale for one frame (read from the code, not tested) | [Section 8](#8-the-lifecycle-at-build-time) |
 
 ### 2.3 Painter: pros
 
@@ -803,18 +803,49 @@ For decoration and interaction, B is better on every row. A exists for inline wi
 
 ## 8. The lifecycle at build time
 
-On this branch `didAddText` and `didUpdateText` run before `buildDecorations` for the same text, in both options.
+On this branch `didAddText` and `didUpdateText` run before `buildDecorations` for the same text, in both options. They run while the text is built (Option A) or when the render object is given its span (Option B), in both cases before layout.
 
-- A decoration that depends on what a callback did is in the first frame (H7). With post-layout callbacks it is one frame late, because the span is an input to layout and layout is over.
-- The post-layout callback phase and its assertion are gone.
+**Why they can run before layout.** A plugin only reads the text in these callbacks, and the text is known as soon as the app has built the `Text` widget. **Why they have to.** A decoration becomes part of the span, and the span is what is laid out. A painter is only needed before paint, so the painter prototype can tell a plugin later, at the end of the layout of the text.
 
-What it cost:
+- A decoration that depends on what a callback did is in the first frame (H7). With callbacks after layout it would be one frame late, because layout is over by then.
+- No callback phase after layout is needed, and nothing is added to the frame.
 
-- The search plugin can no longer keep its matches sorted as texts arrive. It sorts when a count or a "next" is asked for. For a text that scrolls into a lazy list, the plugin learns at the end of the frame whether its match is now the first one, so the active-match color for such a text is one frame late. This follows from how the port is written. There is no test for it.
+### What it costs: no document order when a text appears
+
+Before layout, a new text may not be in the render tree yet, so a plugin cannot place it among the other texts. The search plugin of the painter prototype inserts each new text into its ordered list of matches inside `didAddText`. The span port cannot. It does this instead:
+
+1. In `didAddText` and `didUpdateText` it scans the one text, stores its matches, and marks its order as stale. It does not sort.
+2. It schedules one piece of work for the end of the frame (`deferToEndOfFrame`): choose the active match, and notify listeners.
+3. It sorts on demand. `matches`, `activeMatchIndex`, `nextMatch()` and `previousMatch()` sort first if the order is stale. By the time anything asks, the frame has been laid out.
+
+How "1 of 4" in a search bar is produced: the 4 is `matchCount`, which adds up the matches of each text and needs no order. The 1 is `activeMatchIndex`, which sorts on demand. The search bar reads both when it rebuilds after the notification of step 2. The painter version also notifies at the end of the frame, so the counter is not later than there.
+
+The port sorts all texts that have matches whenever the order is stale. The painter version inserts one text with a binary search. The difference was not measured.
+
+### One frame of stale color for the active match
+
+This is read from the code of the port. **No test covers it, and it was not observed on screen.**
+
+The decorations of a text are built in step 1, with the active match that the plugin knows at that moment. The active match is chosen in step 2, at the end of the frame. If it changes, the texts that are affected are decorated again in the next frame. So for one frame the new active match has the color of an ordinary match, and the old one still has the active color.
+
+It happens when a change to the texts *during a frame* changes which match is active. Scrolling is one way to get there, not the only one:
+
+| What happens during a frame | Does the active match change? |
+| :-- | :-- |
+| A text with a match appears and there was no active match (a page opens while a query is set, a plugin is added to a scope) | Yes: it becomes the first match |
+| A text with a match appears before the current first match, and the user has not pressed next or previous (scrolling up in a lazy list, an item inserted above) | Yes: the active match moves to the new first match |
+| The text that holds the active match changes or is removed, and the match is gone | Yes: another match is chosen |
+| A text appears after the user pressed next or previous | No. The active match is pinned |
+| The user types a query, or presses next or previous | No delay. These happen between frames, and the plugin chooses the active match right away |
+
+The painter prototype does not have this. Its callback runs when the text is in the tree, so it can choose the active match and give the text the right painter in the same frame.
+
+### Other things that wait for the end of the frame
+
 - The read-aloud plugin builds its word list at the end of the frame.
-- A plugin needs `deferToEndOfFrame` to tell a search bar about a new count.
+- A plugin needs `deferToEndOfFrame` to tell a search bar about a new count. The painter version defers that notification as well.
 
-This timing belongs to spans. It does not carry over to the painter, whose callbacks are rightly after layout.
+This timing belongs to spans. It does not carry over to the painter, whose callbacks rightly run once the text is in the tree.
 
 ---
 
