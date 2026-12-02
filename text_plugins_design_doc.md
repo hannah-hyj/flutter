@@ -551,7 +551,7 @@ In the case of 300 paragraphs, 64 of the 69 ms are in the engine: 44 ms in `Para
 
 ### 7.4 Two ways to lower the cost
 
-1. **The engine does not have to shape again.** A highlight on another word does not change any input of shaping. SkParagraph shapes anyway, because the key of its paragraph cache compared the positions of the style blocks. This is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), and a fix is in review in Skia. It has not landed, and nothing here was measured with it. The estimate is a factor of 2 to 2.5, so about 28 ms for the 300 paragraphs: the paragraph is still built again, and the cache holds 128 paragraphs.
+1. **The engine does not have to shape again.** A highlight on another word does not change any input of shaping. SkParagraph shapes anyway, because the key of its paragraph cache compared the positions of the style blocks. This is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), and a fix is in review in Skia. A backport of it was measured with a local build of the engine (the report, Section 4.10): 100 paragraphs of 500 characters that all get new highlights go from 24 ms to 9 ms, and a new highlight then costs about 90 µs for a paragraph. 300 paragraphs do not improve (72 and 71 ms), because the cache holds 128 paragraphs and drops the oldest. So with the fix there is a cliff at 128 texts that change together, unless the cache gets larger. The paragraph is still built again in every case.
 2. **The framework paints paint-only decorations itself.** A decoration that only sets a background color is not put into the span. The render object asks the paragraph it has for the boxes of the range and draws them. This was tried behind a flag: the 69 ms become 11 ms. It was tried for a background color only. It also makes two backgrounds on one range draw one over the other ([Section 6.2](#62-several-plugins-on-one-range)), and it gives up a property of spans: a highlight across bold, italic and larger text is drawn box by box again.
 
 ### 7.5 When it matters
@@ -598,7 +598,7 @@ Both can exist in one plugin API: decorations for what only spans can do, and a 
 | 3 | Two plugins on one range. Combine text decorations? Blend backgrounds, or let the framework draw them? Warn when two recognizers meet? | [6.2](#62-several-plugins-on-one-range) |
 | 4 | Should the API separate decorations that only change paint from those that change the layout, so that the cost and the risk show in the code of a plugin? | [3.3](#33-textspandecoration) |
 | 5 | Should the framework paint paint-only decorations itself, and for which fields? | [7.4](#74-two-ways-to-lower-the-cost) |
-| 6 | The performance after the fix in Skia has landed. To be measured | [7.4](#74-two-ways-to-lower-the-cost) |
+| 6 | The paragraph cache holds 128 paragraphs. With the fix in Skia that is the limit for a page on which many texts change together. Should it be larger? And measure again when the fix has landed | [7.4](#74-two-ways-to-lower-the-cost) |
 | 7 | Links in editable fields, and keyboard focus on a range | [4](#4-stage-2-interaction) |
 | 8 | The host for stage 3: the one of the painter design, or a new one? And how does the render-layer version hand a text with a widget on it to the widget layer? | [5](#5-stage-3-widgets) |
 | 9 | Should custom painters and widgets become new `InlineSpan` subclasses, as a reviewer of the RFC suggested? Not explored | |
@@ -640,6 +640,7 @@ The prototype was built to compare, and it was cut from the painter prototype be
 | The framework paints a background ([Section 7.4](#74-two-ways-to-lower-the-cost)) | Ran: `text_plugin_framework_highlight_test.dart` (10 tests). The 11 ms is from the report |
 | Every number of [Section 7](#7-performance) | Report. Not measured again for this document |
 | The status of the fix in Skia | Read from the comment of its author on the issue, 2026-11-25 |
+| The numbers with the fix ([Section 7.4](#74-two-ways-to-lower-the-cost)) | Report, Section 4.10: a hand backport on a local build, one run |
 | The painter column of [Section 8](#8-against-the-painter-design) | From RFC 170 as it was pushed on 2026-11-30 |
 
 Not verified by anything: the web engine, mobile devices, and how any of this looks on a screen. The images in the report are from the test engine.

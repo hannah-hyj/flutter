@@ -1,0 +1,69 @@
+diff --git a/modules/skparagraph/src/ParagraphCache.cpp b/modules/skparagraph/src/ParagraphCache.cpp
+index 91d19a59af..954cb4dbe2 100644
+--- a/modules/skparagraph/src/ParagraphCache.cpp
++++ b/modules/skparagraph/src/ParagraphCache.cpp
+@@ -75,7 +75,7 @@ public:
+     ParagraphCacheKey(const ParagraphImpl* paragraph)
+         : fText(paragraph->fText.c_str(), paragraph->fText.size())
+         , fPlaceholders(paragraph->fPlaceholders)
+-        , fTextStyles(paragraph->fTextStyles)
++        , fTextStyles(ShapingBlocks(paragraph->fTextStyles))
+         , fParagraphStyle(paragraph->paragraphStyle()) {
+         fHash = computeHash();
+     }
+@@ -99,6 +99,7 @@ public:
+ 
+ private:
+     static uint32_t mix(uint32_t hash, uint32_t data);
++    static TArray<Block, true> ShapingBlocks(const TArray<Block, true>& blocks);
+     uint32_t computeHash() const;
+ 
+     SkString fText;
+@@ -145,6 +146,27 @@ uint32_t ParagraphCacheKey::mix(uint32_t hash, uint32_t data) {
+     return hash;
+ }
+ 
++// Backport of https://skia-review.googlesource.com/c/skia/+/1440696 (patchset 3)
++// to this revision of Skia, for a local measurement.
++// Only shaping inputs go into the key: paint-only splits (color, background, decoration,
++// shadows) are merged away, and a cache hit paints from the new paragraph's own fTextStyles
++TArray<Block, true> ParagraphCacheKey::ShapingBlocks(const TArray<Block, true>& blocks) {
++    TArray<Block, true> result;
++    result.reserve_exact(blocks.size());
++    for (const Block& block : blocks) {
++        if (block.fRange.width() == 0 || block.fStyle.isPlaceholder()) {
++            continue;
++        }
++        if (!result.empty() && result.back().fRange.end == block.fRange.start &&
++            result.back().fStyle.equalsByFonts(block.fStyle)) {
++            result.back().add(block.fRange);
++        } else {
++            result.push_back(block);
++        }
++    }
++    return result;
++}
++
+ uint32_t ParagraphCacheKey::computeHash() const {
+     uint32_t hash = 0;
+     for (auto& ph : fPlaceholders) {
+@@ -162,9 +184,6 @@ uint32_t ParagraphCacheKey::computeHash() const {
+     }
+ 
+     for (auto& ts : fTextStyles) {
+-        if (ts.fStyle.isPlaceholder()) {
+-            continue;
+-        }
+         hash = mix(hash, SkGoodHash()(relax(ts.fStyle.getLetterSpacing())));
+         hash = mix(hash, SkGoodHash()(relax(ts.fStyle.getWordSpacing())));
+         hash = mix(hash, SkGoodHash()(ts.fStyle.getLocale()));
+@@ -241,9 +260,6 @@ bool ParagraphCacheKey::operator==(const ParagraphCacheKey& other) const {
+     for (int i = 0; i < fTextStyles.size(); ++i) {
+         auto& tsa = fTextStyles[i];
+         auto& tsb = other.fTextStyles[i];
+-        if (tsa.fStyle.isPlaceholder()) {
+-            continue;
+-        }
+         if (!(tsa.fStyle.equalsByFonts(tsb.fStyle))) {
+             return false;
+         }

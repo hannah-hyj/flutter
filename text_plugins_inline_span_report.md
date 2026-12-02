@@ -1,6 +1,6 @@
 # Composable Text Plugins: the inline-span prototype (report)
 
-**Date:** 2026-11-20, third revision. Updated 2026-11-30: the engine fix is in review
+**Date:** 2026-11-20, third revision. Updated 2026-12-01: measured with the engine fix
 **Branch:** `text-plugin-mvp-inline-span`, cut from `text-plugin-mvp` at `0d2e3bd20d2`
 **Plan:** [text_plugins_inline_span_plan.md](./text_plugins_inline_span_plan.md)
 **Compared against:** the painter prototype (the MVP), [text_plugins_design_doc.md](./text_plugins_design_doc.md)
@@ -56,7 +56,7 @@ The short version of the trade:
 - **The span approach is the smaller idea with the larger reach.** A plugin author learns one data class. The same mechanism restyles glyphs, makes a range tappable and puts a chip in the line. It reuses what the framework already does for the composing underline and for spell check.
 - **The painter is the safer and cheaper mechanism for decoration.** It cannot break the app's text, it draws any shape, and it costs 3 to 18 times less for a new highlight, and 1.3 to 4 times less for a change of color only. It does nothing beyond decoration, so stages 2 and 3 are separate designs.
 
-A text that gets a new highlight costs about 230 µs with a span and about 25 µs with a painter, for a paragraph of 500 characters. At the size of what is on a screen, the cost difference is real in ratio and small in milliseconds. It becomes a dropped frame when a few hundred texts change in the same frame. For find-in-page that happens in one situation: the whole page is mounted (the page is not lazy, or the search turned on eager loading of offscreen text) *and* the query is common, as it is after the first one or two typed letters. About 70 such paragraphs fill a 60 Hz frame. Two things would lower the cost of the span approach, and neither is in Flutter today: a fix of the paragraph cache of SkParagraph ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), an estimated factor of 2 to 2.5; **the fix is in review** as [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696)), and the framework painting background highlights itself (tried: 69 ms become 11 ms, [Section 4.9](#49-experiment-the-framework-paints-the-highlight)). [Section 4.6](#46-when-does-it-matter) has the cost per text, how likely a dropped frame is in each situation, and one measured way to soften it.
+A text that gets a new highlight costs about 230 µs with a span and about 25 µs with a painter, for a paragraph of 500 characters. At the size of what is on a screen, the cost difference is real in ratio and small in milliseconds. It becomes a dropped frame when a few hundred texts change in the same frame. For find-in-page that happens in one situation: the whole page is mounted (the page is not lazy, or the search turned on eager loading of offscreen text) *and* the query is common, as it is after the first one or two typed letters. About 70 such paragraphs fill a 60 Hz frame. Two things lower the cost of the span approach, and neither is in Flutter today: a fix of the paragraph cache of SkParagraph ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), in review as [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696); **measured with a local build: 100 paragraphs go from 24 ms to 9 ms, and 300 paragraphs do not improve, because the cache holds 128**, [Section 4.10](#410-measured-with-the-engine-fix)), and the framework painting background highlights itself (tried: 69 ms become 11 ms, [Section 4.9](#49-experiment-the-framework-paints-the-highlight)). [Section 4.6](#46-when-does-it-matter) has the cost per text, how likely a dropped frame is in each situation, and one measured way to soften it.
 
 ---
 
@@ -301,7 +301,7 @@ Every item points at a test, a measurement or an image.
 
 | # | Con | Evidence |
 | :-- | :-- | :-- |
-| S-1 | **Every change costs a new `ui.Paragraph` for that text**, and a change of ranges also a layout of its render object, 3 to 18 times the cost of a repaint for a new highlight, and the cost grows with the length of the text. About 70 µs for a sentence, 230 µs for a paragraph of 500 characters, 2.4 ms for 8,000 characters. Almost all of it is engine time, and the largest part is a missed cache hit in SkParagraph that is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244) (a fix is in review and would roughly halve these numbers, [Section 4.5](#45-what-each-part-of-the-cost-would-take-to-remove)). A change of color only is cheaper, about 25 µs for a sentence, because the engine finds the shaping in its cache | [Section 4](#4-performance) |
+| S-1 | **Every change costs a new `ui.Paragraph` for that text**, and a change of ranges also a layout of its render object, 3 to 18 times the cost of a repaint for a new highlight, and the cost grows with the length of the text. About 70 µs for a sentence, 230 µs for a paragraph of 500 characters, 2.4 ms for 8,000 characters. Almost all of it is engine time, and the largest part is a missed cache hit in SkParagraph that is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244) (a fix is in review. With it a new highlight costs about 90 µs for a paragraph, as long as no more than 128 texts change, [Section 4.10](#410-measured-with-the-engine-fix)). A change of color only is cheaper, about 25 µs for a sentence, because the engine finds the shaping in its cache | [Section 4](#4-performance) |
 | S-2 | **A frame is dropped when a few hundred texts change together.** 300 paragraphs of 500 characters: 68 to 75 ms, whether they hold 300 matches or 2,400. 1,000 short paragraphs: 82 ms. One paragraph of 24,000 characters with 1,000 matches: 17 ms, also for "next match". Budget: 16.6 ms | [Section 4.1](#41-every-case-time-dart-side-engine-side) |
 | S-3 | **An animated highlight builds the paragraph again on every frame.** The render object only repaints, but `TextPainter.paint` creates a new `ui.Paragraph` and lays it out first, because there is no way to change the paint of an existing one. The engine's cache saves the shaping, not the rest. 40 texts: 1.0 ms a frame against 0.26 | [Sections 4.2](#42-the-cases-in-which-the-span-approach-is-slower-where-the-engine-time-goes) and [4.3](#43-the-frame-phases) |
 | S-4 | **Shapes are limited to what a style can say.** Flat boxes of the run height. No padding, no rounded fill, no box around a paragraph. A rounded *border* is possible with a stroked `Paint` | Images 2 and 3 |
@@ -546,7 +546,7 @@ The first property is why a query change is expensive. It also shows in the rows
 
 None of this exists in Flutter today. The last row was tried as an experiment. The first row is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), and a fix for it is in review.
 
-**The fix is in review (2026-11-30).** The issue is assigned to the owner of SkParagraph. Her comment of 2026-11-25 confirms the cause and says that the fix builds the cache key only from the parts that affect shaping. It is up for review as [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696), and reaches Flutter with a Skia roll after it lands. It has not landed, and nothing in this report was measured with it.
+**The fix is in review (2026-11-30).** The issue is assigned to the owner of SkParagraph. Her comment of 2026-11-25 confirms the cause and says that the fix builds the cache key only from the parts that affect shaping. It is up for review as [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696), and reaches Flutter with a Skia roll after it lands. It has not landed. [Section 4.10](#410-measured-with-the-engine-fix) measures a backport of it.
 
 So the largest single part of the cost of the span approach, shaping a text whose characters and fonts did not change, is a bug that is being fixed, and not a property of the approach. What the fix does not change is said below: a new `ui.Paragraph` is still created for each text that changes.
 
@@ -555,11 +555,12 @@ So the largest single part of the cost of the span approach, shaping a text whos
 | 300 paragraphs get new highlights | Milliseconds |
 | :-- | --: |
 | Today (measured) | 69 |
-| With the cache fix, if every paragraph is a hit (extrapolated from 95 µs a paragraph) | about 28 |
+| With the cache fix, if every paragraph were a hit (extrapolated from 95 µs a paragraph) | about 28 |
+| With the cache fix as it is, measured ([Section 4.10](#410-measured-with-the-engine-fix)) | 71 |
 | The framework paints the background (measured, Section 4.9) | 11 |
 | Painter (measured) | 8 |
 
-For every paragraph to be a hit, the cache also has to hold them: it has 128 entries today, and it does not store a paragraph that looks like the one stored last (properties 2 and 3 of Section 4.4). With the fix and without a larger cache, about 128 of the 300 would be hits. The threshold of Section 4.6 would move from about 70 paragraphs in a frame to about 170, if the cache is large enough. With all of it, a highlight through a span would be a change of paint on an existing paragraph, which is what a painter is. Without it, the costs in Section 4.1 are what a plugin gets.
+For every paragraph to be a hit, the cache also has to hold them: it has 128 entries today, and it does not store a paragraph that looks like the one stored last (properties 2 and 3 of Section 4.4). An earlier version of this section expected about 128 of the 300 to be hits with the fix. **That was wrong, and the measurement shows none**: the cache drops the entry that was used longest ago, and with 300 paragraphs in turn every entry is dropped before its paragraph comes around again. The threshold of Section 4.6 would move from about 70 paragraphs in a frame to about 170, if the cache is large enough. With all of it, a highlight through a span would be a change of paint on an existing paragraph, which is what a painter is. Without it, the costs in Section 4.1 are what a plugin gets.
 
 ### 4.6 When does it matter?
 
@@ -709,6 +710,56 @@ What it does not show:
 - **It is a second mechanism inside the first.** A plugin author sees one API, but `TextStyle(backgroundColor: ...)` costs a repaint and `TextStyle(backgroundColor: ..., fontWeight: ...)` costs a paragraph. That cliff is not visible in the API. A separate field for paint-only decorations would make it visible.
 - **This is the framework half of the idea.** The same effect inside the engine (a paragraph whose paint can be changed, or a shaping cache that ignores where runs of the same font begin and end) would cover glyph color too and keep S+4. It was not tried. The cache part is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), and Section 4.5 estimates what it would give.
 - One run for each number. Only the article was run, not the other cases.
+
+### 4.10 Measured with the engine fix
+
+The fix of [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244) is in review as [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696) ("Merge paint-only blocks in cache key"). On 2026-12-01 it was measured with a local build of the engine.
+
+**What was built.** Two profile builds of the engine of this branch (`host_profile_arm64`, Skia at the revision this branch pins), one as it is and one with the fix. The fix did not apply to this revision of Skia: nine other changes to the same file are in between. So its logic was **backported by hand** (23 lines added and 7 removed in `ParagraphCache.cpp`, without the unit test of the change). The patch is in [cpu_skia_fix](./examples/text_plugins/benchmark_results/cpu_skia_fix/). What was measured is therefore the idea of the fix on an older Skia, not the change as it will land.
+
+**The reproduction of the issue.** `Paragraph.layout` for one paragraph of about 500 characters, in microseconds:
+
+| What is laid out | Without the fix | With the fix |
+| :-- | --: | --: |
+| The same paragraph again | 13.9 | 13.2 |
+| The same word highlighted, another color | 14.5 | 13.0 |
+| **The same color, another word highlighted** | **160.7** | **12.8** |
+| A text that was never laid out | 151.1 | 151.4 |
+
+The third row is the bug. With the fix it costs what a cache hit costs.
+
+**The benchmark.** Span, milliseconds for one round, both columns on the local build. The files are in the same folder.
+
+| Case | Without the fix | With the fix | `Paragraph.layout` without and with |
+| :-- | --: | --: | :-- |
+| Lazy list, search query changes, new highlights | 0.41 | 0.19 | 0.20 and 0.02 |
+| Lazy list, highlights shown before | 0.20 | 0.20 | |
+| Article of 300 paragraphs, rare word: 15 texts change | 3.80 | 1.49 | 2.33 and 0.17 |
+| **Article of 100 paragraphs, common word: all 100 change** | **24.3** | **9.1** | 16.0 and 1.3 |
+| **Article of 300 paragraphs, common word: all 300 change** | **72.5** | **71.1** | 47.9 and 45.9 |
+| One text of 10 words, the highlight moves | 0.070 | 0.047 | |
+| One text of 2,000 words, the highlight moves | 5.36 | 5.31 in the full run, **1.08 when run alone** | 4.52, and 0.30 alone |
+| Animated highlight, 40 texts, color only | 1.10 | 1.05 | |
+| Next match, 100 paragraphs | 0.22 | 0.21 | |
+
+The article of 100 paragraphs is a new case. On the prebuilt engine it measured 27.2 ms. The painter was not run for it. From its cost for a paragraph in Section 4.1 it would be about 3 ms.
+
+What this says:
+
+- **The fix works where the texts that change fit into the cache.** A new highlight then costs what "highlights shown before" cost, as Section 4.5 expected: the two rows of the lazy list are now the same, and 15 paragraphs cost 1.5 ms and not 3.8.
+- **100 paragraphs that all change now fit into a 60 Hz frame**: 9.1 ms and not 24.3. That is about 91 µs for a paragraph. It does not fit into a 120 Hz frame (8.3 ms).
+- **300 paragraphs do not improve at all.** The cache holds 128 paragraphs and drops the one that was used longest ago. When 300 paragraphs are laid out in turn, each entry is gone before its paragraph comes around again, so every paragraph is shaped again. The estimate of Section 4.5, about 28 ms, assumed that every paragraph is a hit. That needs a larger cache.
+- **So there is a cliff at 128 texts.** Up to 128 texts that change together cost about 90 µs each. Beyond that, the cost goes back to about 240 µs each for all of them.
+- **A long text depends on what was laid out before it.** The cache does not store a paragraph that begins with the same 40 characters as the one it stored last. In the full run the text of 2,000 words comes after shorter texts with the same beginning, is never stored, and does not improve. Run alone, it goes from 5.3 ms to 1.1 ms. This rule is not changed by the fix, and it will affect real pages in ways this benchmark does not show.
+- **A change of color only does not change**: it was a cache hit before.
+- **What remains with the fix** is the rest of a new paragraph: building it, breaking its lines, and drawing it for the first time. In the case of 100 paragraphs that is 2.0 ms, 1.3 ms and 3.1 ms of the 9.1 ms.
+
+What it does not show:
+
+- One run for each number. The local build without the fix agrees with the prebuilt engine within about 10 %.
+- The backport was not checked for correct output. The tests were not run on the patched engine, and nothing was looked at on a screen.
+- Whether the change as it lands differs from the backport.
+- The effect of a larger cache. It was not tried.
 
 ---
 
@@ -978,7 +1029,7 @@ Not done, against the plan:
 
 Where it can be wrong:
 
-- **The numbers were measured before the engine fix.** A fix for the missed cache hit ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244)) is in review. When it reaches Flutter, the numbers for a new highlight in Section 4 will be too high. The estimate of what it gives (a factor of 2 to 2.5, [Section 4.5](#45-what-each-part-of-the-cost-would-take-to-remove)) is an extrapolation from cache hits measured today. It assumes that the cache holds every text that changes, and the cache has 128 entries. The benchmark has to be run again after the Skia roll.
+- **Every number outside of Section 4.10 was measured before the engine fix.** A fix for the missed cache hit ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244)) is in review. Section 4.10 measures a hand backport of it on a local build, for some cases, once. When the fix reaches Flutter, the numbers for a new highlight in the other sections will be too high for pages on which no more than 128 texts change together.
 
 - **The cases by number of matches (Section 4.8) were run for the painter and Option A only**, once each. The quadratic step of the merge that they found was not fixed, so the numbers for one paragraph with 1,000 matches are about a third too high for the span approach.
 - **One run per number**, with the variance stated in [Section 4](#4-performance). No low-end device, no web, no mobile.
@@ -1058,5 +1109,6 @@ The plan set a timebox of 10 hours. The work was done by an agent in four sittin
 | 2026-11-23: the framework paints the background (Section 4.9) | 11:06 | 11:20 |
 | 2026-11-23: reproduction of the cache miss with `dart:ui` only, issue 197244 | 12:01 | 12:20 |
 | 2026-11-30: the status of the engine fix | 19:52 | 20:00 |
+| 2026-12-01: a case with 100 paragraphs; two local builds of the engine, without and with a backport of the fix; Section 4.10 | 15:57 and 21:00 | 16:10 and 21:55 |
 
 About three and a half hours in total. What is missing in [Section 12](#12-what-was-not-done-and-where-this-report-can-be-wrong) was not attempted, not cut for time.

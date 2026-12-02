@@ -1,0 +1,83 @@
+CPU profile of the loop "R6 selection drag (span plugin, B render layer)"
+3805 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+72720 rounds in the loop, 0.0984 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   43.2 %     0.042 ms  DART SIDE
+   56.8 %     0.056 ms  ENGINE SIDE
+      0.1 %     0.000 ms  Dart: the plugin
+      1.4 %     0.001 ms  Dart: text plugin machinery of the framework
+     33.4 %     0.033 ms  Dart: the rest of the framework
+      8.3 %     0.008 ms  Dart VM: allocation, GC, stubs
+     12.3 %     0.012 ms  Engine: building a paragraph (ParagraphBuilder)
+      4.3 %     0.004 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+      6.3 %     0.006 ms  Engine: drawing the text (ui.Paragraph.paint)
+     17.2 %     0.017 ms  Engine: paragraph queries (boxes of a range and others)
+     16.7 %     0.016 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+    0.0 %     0.000 ms  build
+   23.7 %     0.023 ms  layout
+   14.6 %     0.014 ms  paint
+   10.6 %     0.010 ms  composite
+    3.8 %     0.004 ms  frame start
+   47.3 %     0.047 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+    4.6 %  Native  _tlv_get_addr
+    2.8 %  Native  _xzm_free_tc
+    1.8 %  Native  _xzm_malloc_tc
+    1.5 %  Dart  __Set&_LinkedHashBase&SetMixin&_HashBase&_OperatorEqualsAndHashCode&_LinkedHashSetMixin.remove
+    1.4 %  Dart  _GrowableList.[]
+    1.3 %  Native  _malloc_zone_malloc
+    1.3 %  Native  dart::VMHandles::AllocateHandle(dart::Zone*)
+    1.3 %  Stub  [Stub] AllocateObjectParameterized
+    1.3 %  Stub  [Stub] AllocateObject
+    1.3 %  Native  _free
+    1.2 %  Native  dart::Object::HandleImpl(dart::Zone*, dart::ObjectPtr, long)
+    1.1 %  Native  _platform_memmove
+    1.0 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    1.0 %  Dart  RenderObject.getTransformTo
+    1.0 %  Native  operator new[](unsigned long, std::align_val_t)
+    0.9 %  Native  __xzm_xzone_free_to_freelist_chunk
+    0.8 %  Native  dart::StackResource::~StackResource()
+    0.8 %  Native  dart::StackResource::Init(dart::ThreadState*)
+    0.8 %  Dart  _GrowableList._grow
+    0.7 %  Native  pthread_mutex_lock
+    0.7 %  Stub  [Stub] AllocateArray
+    0.6 %  Native  __CFStringEqual
+    0.6 %  Dart  Object.hash
+    0.6 %  Native  dart::Class::IsSubtypeOf(dart::Class const&, dart::TypeArguments const&, dart::Nullability, dart::AbstractType const&, d...
+    0.6 %  Native  skia::textlayout::TextWrapper::TextStretch::extend(skia::textlayout::Cluster*)
+    0.6 %  Dart  Element.renderObject
+    0.6 %  Dart  Object.==
+    0.6 %  Native  mach_continuous_time
+    0.6 %  Dart  _GrowableList.add
+    0.6 %  Native  _xzm_xzone_malloc_tiny
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+      2.9 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      0.8 %  TextDelegateSet.decorate
+  Text in the framework (Dart)
+     21.2 %  RenderFlex.performLayout
+     19.8 %  RenderParagraph.performLayout
+     19.4 %  TextPainter.layout
+     14.8 %  TextPainter._createParagraph
+      8.4 %  RenderParagraph.paint
+      6.3 %  TextPainter.paint
+      4.0 %  TextSpan.build
+      2.1 %  RenderParagraph._setPainterText
+      1.2 %  TextPainter.getBoxesForSelection
+      0.6 %  InlineSpan.toPlainText
+  Text in the engine (native)
+      8.9 %  flutter::ParagraphBuilder::Create(_Dart_Handle*, _Dart_Handle*, _Dart_Handle*, std::__fl::basic_string<char, s...
+      6.3 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+      6.2 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)
+      4.3 %  skia::textlayout::ParagraphImpl::layout(float)
+      1.7 %  skia::textlayout::ParagraphImpl::breakShapedTextIntoLines(float)
+      1.6 %  flutter::Paragraph::getRectsForRange(unsigned int, unsigned int, unsigned int, unsigned int)
+      1.4 %  flutter::ParagraphBuilder::build(_Dart_Handle*)
+      1.1 %  flutter::ParagraphBuilder::pushStyle(tonic::TypedList<(Dart_TypedData_Type)6, int> const&, std::__fl::vector<s...
+      1.0 %  skia::textlayout::ParagraphImpl::getRectsForRange(unsigned int, unsigned int, skia::textlayout::RectHeightStyl...
+      0.7 %  flutter::ParagraphBuilder::addText(std::__fl::basic_string<char16_t, std::__fl::char_traits<char16_t>, std::__...
