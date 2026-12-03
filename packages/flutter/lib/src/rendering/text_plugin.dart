@@ -5,6 +5,7 @@
 /// @docImport 'package:flutter/widgets.dart';
 library;
 
+import 'dart:async';
 import 'dart:ui' as ui show BoxHeightStyle, BoxWidthStyle, TextBox, TextDirection, TextPosition;
 
 import 'package:flutter/animation.dart';
@@ -911,12 +912,23 @@ mixin TextDelegateHostMixin on RenderBox {
       return;
     }
     _ownDecorationsScheduled = true;
-    SchedulerBinding.instance.scheduleFrameCallback((Duration timeStamp) {
+    void apply() {
       _ownDecorationsScheduled = false;
       if (attached) {
         _applyOwnDecorations();
       }
-    });
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.transientCallbacks) {
+      // An animation asks during the animation phase of a frame. A frame
+      // callback that is scheduled now would run in the next frame, and the
+      // decoration would be one frame behind the animation. Build and layout
+      // of this frame have not started, so the span is replaced in this
+      // frame, once the animation phase is over.
+      scheduleMicrotask(apply);
+      return;
+    }
+    SchedulerBinding.instance.scheduleFrameCallback((Duration timeStamp) => apply());
   }
 
   void _applyOwnDecorations() {

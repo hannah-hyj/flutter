@@ -334,9 +334,21 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
       _matchesByDelegate[delegate] = newMatches;
     }
     _orderDirty = true;
-    if (_activeMatch?.delegate == delegate &&
-        !newMatches.contains(_activeMatch)) {
-      _activeMatch = null;
+    final SearchMatch? active = _activeMatch;
+    if (active != null &&
+        active.delegate == delegate &&
+        !newMatches.contains(active)) {
+      // The text of the active match changed and the match is not where it
+      // was. If the text still has matches, the active match stays in this
+      // text: the match with the same number, or the last one. That needs no
+      // document order, so it is decided here, and the decorations that are
+      // built right after this callback are right in this frame. Otherwise
+      // another text gets the active match, and that waits for the end of
+      // the frame.
+      final int index = oldMatches.indexOf(active);
+      _activeMatch = newMatches.isEmpty
+          ? null
+          : newMatches[index.clamp(0, newMatches.length - 1)];
     }
     if (!_reconcileScheduled) {
       _reconcileScheduled = true;
