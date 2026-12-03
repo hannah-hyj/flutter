@@ -32,22 +32,38 @@ This plan lands **stage 1 only**: a text plugin can read text and restyle ranges
 
 The prototype is one branch. Stage 1 lands as **14 small PRs in sequence**, after one step that brings the prototype in line with the design doc. Every PR is green on its own and changes nothing for an app that does not use `TextPluginScope`. Four of them do not depend on the others and can be opened first.
 
-| PR | Title | Layer | ~Code / ~Test lines | Depends on |
-| :-- | :-- | :-- | :-- | :-- |
-| **1** | `TextSpanDecoration` and `decorateTextSpan` | painting | 350 / 500 | |
-| **2** | `RenderParagraph` keeps the selection when only the styles of its span change | rendering | 40 / 80 | |
-| **3** | `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin` | rendering | 500 / 300 | 1 |
-| **4** | Document order: `TextPlugin.compareDocumentOrder` and `sortInDocumentOrder` | rendering | 150 / 150 | 3 |
-| **5** | `TextDelegate.ensureVisible` | rendering | 80 / 120 | 3 |
-| **6** | `RenderParagraph` adopts the mixin | rendering | 80 / 200 | 2, 3 |
-| **7** | `RenderEditable` adopts the mixin | rendering | 90 / 180 | 3 |
-| **8** | `TextPluginScope`, `RichText` passes the plugins, exports, first sample | widgets | 300 / 350 | 6 |
-| **9** | `EditableText` passes the plugins, and the obscured-text rule | widgets | 40 / 120 | 7, 8 |
-| **10** | `Icon` opts out of ambient text plugins | widgets | 5 / 30 | 8 |
-| **11** | Covered routes: `TextPluginSuspension` in `Overlay` | widgets | 80 / 130 | 8 |
-| **12** | `OffscreenRenderingPolicy`, `OffscreenContentRenderingStrategy`, `Viewport` | widgets (scrolling) | 110 / 150 | |
-| **13** | `TextPlugin.needsOffscreenContent` and scope wiring | widgets | 70 / 120 | 8, 12 |
-| **14** | `SearchInPagePlugin`, `SearchMatch`, sample | widgets | 450 / 350 | 4, 5, 9, 13 |
+| Priority | PR | Title | Layer | ~Code / ~Test lines | Depends on |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| **P0** | **1** | `TextSpanDecoration` and `decorateTextSpan` | painting | 350 / 500 | |
+| **P0** | **3** | `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin` | rendering | 500 / 300 | 1 |
+| **P0** | **6** | `RenderParagraph` adopts the mixin | rendering | 80 / 200 | 3 (and 2, see below) |
+| **P0** | **7** | `RenderEditable` adopts the mixin | rendering | 90 / 180 | 3 |
+| **P0** | **8** | `TextPluginScope`, `RichText` passes the plugins, exports, first sample | widgets | 300 / 350 | 6 |
+| **P0 and P1** | **9** | `EditableText` passes the plugins (P0), and the obscured-text rule (P1) | widgets | 40 / 120 | 7, 8 |
+| P1, bug | **2** | `RenderParagraph` keeps the selection when only the styles of its span change | rendering | 40 / 80 | |
+| P1, bug | **10** | `Icon` opts out of ambient text plugins | widgets | 5 / 30 | 8 |
+| P1, bug | **11** | Covered routes: `TextPluginSuspension` in `Overlay` | widgets | 80 / 130 | 8 |
+| P1 | **4** | Document order: `TextPlugin.compareDocumentOrder` and `sortInDocumentOrder` | rendering | 150 / 150 | 3 |
+| P1 | **5** | `TextDelegate.ensureVisible` | rendering | 80 / 120 | 3 |
+| P1 | **14** | `SearchInPagePlugin`, `SearchMatch`, sample | widgets | 450 / 350 | 4, 5, 9 (and 13 for offscreen content) |
+| P2 | **12** | `OffscreenRenderingPolicy`, `OffscreenContentRenderingStrategy`, `Viewport` | widgets (scrolling) | 110 / 150 | |
+| P2 | **13** | `TextPlugin.needsOffscreenContent` and scope wiring | widgets | 70 / 120 | 8, 12 |
+
+**Priorities.**
+
+- **P0, the core.** What a plugin needs to decorate a text at all: the data class and the merge, the plugin interface, the two render objects, and the scope. Six PRs. After PRs 1, 3, 6 and 8 a plugin works end to end on static text.
+- **P1.** Bugs that must not ship unfixed, and what find-in-page needs on top of the core.
+  - *Bugs.* Each is wrong behavior for every app that adds a scope: a highlight clears the selection of the user (PR 2), every icon is given to plugins as a text of one character (PR 10), and a search counts matches in routes that cannot be seen (PR 11).
+  - *Find-in-page.* Document order (PR 4), scrolling to a match (PR 5) and the plugin itself (PR 14).
+- **P2.** Optional, and off by default: content of lazy lists that is not built yet (PRs 12 and 13).
+
+Three rules for the order in which they land:
+
+1. **The obscured-text rule lands with PR 9, not after it.** It is a P1 by kind, but without it a plugin can read a password field from the moment `EditableText` passes its plugins.
+2. **PR 2 lands before PR 6.** PR 6 compiles and works without it, but a decoration then clears the selection. PR 2 is small and independent, so it can go first.
+3. **PRs 10 and 11 land right after PR 8.** Their bugs show from the moment a scope exists.
+
+The numbers of the PRs are kept from the earlier version of this plan, so that references to them stay right. The table is in the order of priority.
 
 The line counts are rough estimates from the prototype.
 
@@ -159,9 +175,11 @@ No PR. This is work on the branch before the first PR is carved.
 
 ## 6. The PRs
 
-Each entry says what it contains, what is left out, and how to tell that it is right.
+Each entry says what it contains, what is left out, and how to tell that it is right. The entries are in the order of priority: P0, then P1, then P2. The numbers are kept from the earlier version of this plan.
 
 ### PR 1: `TextSpanDecoration` and `decorateTextSpan`
+
+**Priority: P0.**
 
 **Contains.** `painting/text_span_decoration.dart`: the class with `range` and `style`, `decorateTextSpan`, and `DecoratedTextSpan` with the span. The export in `painting.dart`.
 
@@ -173,15 +191,9 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Why first.** It is a pure function. It does not need a plugin, a render object or a widget.
 
-### PR 2: `RenderParagraph` keeps the selection when only the styles of its span change
-
-**Contains.** When `RenderParagraph.text` changes in a way that `TextSpan.compareTo` calls a layout change, and the plain text is the same string, the selectable fragments are kept and not created again.
-
-**Why.** A decoration splits spans. Without this, a highlight that appears clears the selection of the user. It is also right without text plugins: an app that restyles part of a selected text loses the selection today.
-
-**Tests.** A selection survives a change of the span that keeps the plain text. Independent of everything else.
-
 ### PR 3: `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin`
+
+**Priority: P0.**
 
 **Contains.** `rendering/text_plugin.dart`: `TextPlugin` (`didAddText`, `didUpdateText`, `didRemoveText`, `buildDecorations`, `deferToEndOfFrame`), `TextDelegate` (`text`, `textSpan`, `placeholderRanges`, `textDirection`, `isEditable`, `attached`, `markNeedsDecoration`), and the mixin: one delegate for each plugin of a text, the callbacks when the span or the plugins are set, the merge, and `applyDecoratedTextSpan` for the render object to implement. A request from `markNeedsDecoration` is applied at the start of the next frame.
 
@@ -191,19 +203,9 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **To watch.** The render object must not replace its span in the middle of an event handler: a selection that changes during a drag reads the boxes of the text right after it notifies. That is why a request waits for the next frame.
 
-### PR 4: Document order
-
-**Contains.** `TextPlugin.compareDocumentOrder` and `TextPlugin.sortInDocumentOrder`.
-
-**Tests.** A list scrolled upward, a text inserted between siblings, the two agree for parents with and without a sibling list. The doc comment says that the order is valid once the frame is laid out, and not in a lifecycle callback.
-
-### PR 5: `TextDelegate.ensureVisible`
-
-**Contains.** The plugin passes a range. The framework computes its rectangle and calls `showOnScreen`. A call during a frame scrolls at the end of that frame.
-
-**Tests.** A range off screen in a list, nested scrollables, a call from a lifecycle callback.
-
 ### PR 6: `RenderParagraph` adopts the mixin
+
+**Priority: P0.**
 
 **Contains.** `RenderParagraph.textPlugins`, `applyDecoratedTextSpan`, and the text painter gets the decorated span while `RenderParagraph.text` stays the span of the app.
 
@@ -211,11 +213,15 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 ### PR 7: `RenderEditable` adopts the mixin
 
+**Priority: P0.**
+
 **Contains.** The same for `RenderEditable`. A change that only changes colors and text decorations is a repaint.
 
 **Tests.** The composing underline and a decoration on one range, caret rectangles unchanged, typing.
 
 ### PR 8: `TextPluginScope`, `RichText` passes the plugins, exports, first sample
+
+**Priority: P0.**
 
 **Contains.** `widgets/text_plugin.dart` with `TextPluginScope` and its four constructors, `maybeOf` and `of`. `RichText` passes `textPlugins ?? TextPluginScope.maybeOf(context)` to its render object. The exports. One API sample, a plugin that underlines a word.
 
@@ -225,11 +231,25 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 ### PR 9: `EditableText` passes the plugins, and the obscured-text rule
 
+**Priority: P0 for passing the plugins, P1 for the obscured-text rule.**
+
 **Contains.** `EditableText` passes the plugins to `RenderEditable`. With `obscureText` it passes none, neither those of the scope nor its own.
 
 **Tests.** A plugin in a text field, and a password field gets no delegate.
 
+### PR 2: `RenderParagraph` keeps the selection when only the styles of its span change
+
+**Priority: P1, a bug.**
+
+**Contains.** When `RenderParagraph.text` changes in a way that `TextSpan.compareTo` calls a layout change, and the plain text is the same string, the selectable fragments are kept and not created again.
+
+**Why.** A decoration splits spans. Without this, a highlight that appears clears the selection of the user. It is also right without text plugins: an app that restyles part of a selected text loses the selection today.
+
+**Tests.** A selection survives a change of the span that keeps the plain text. Independent of everything else.
+
 ### PR 10: `Icon` opts out of ambient text plugins
+
+**Priority: P1, a bug.**
 
 **Contains.** `Icon` draws a glyph with a `RichText`. In this design every `RichText` is covered, so a search would find private-use characters. `Icon` wraps its text in `TextPluginScope.none`.
 
@@ -237,25 +257,49 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 ### PR 11: Covered routes
 
+**Priority: P1, a bug.**
+
 **Contains.** `TextPluginSuspension` in `Overlay`: text in a route that is covered by an opaque route is not given to plugins.
 
-### PR 12: Offscreen content
+### PR 4: Document order
 
-**Contains.** `OffscreenRenderingPolicy`, `OffscreenContentRenderingStrategy`, and `Viewport` reading them. Independent of text plugins. The same as in the painter plan.
+**Priority: P1, for find-in-page.**
 
-### PR 13: `TextPlugin.needsOffscreenContent` and scope wiring
+**Contains.** `TextPlugin.compareDocumentOrder` and `TextPlugin.sortInDocumentOrder`.
 
-**Contains.** A scope whose plugins ask for offscreen content installs the eager policy for its subtree.
+**Tests.** A list scrolled upward, a text inserted between siblings, the two agree for parents with and without a sibling list. The doc comment says that the order is valid once the frame is laid out, and not in a lifecycle callback.
 
-**To say in the description.** With spans this is the main way to get many mounted texts, and so the main way to reach the cost of D2 and D3.
+### PR 5: `TextDelegate.ensureVisible`
+
+**Priority: P1, for find-in-page.**
+
+**Contains.** The plugin passes a range. The framework computes its rectangle and calls `showOnScreen`. A call during a frame scrolls at the end of that frame.
+
+**Tests.** A range off screen in a list, nested scrollables, a call from a lifecycle callback.
 
 ### PR 14: `SearchInPagePlugin`
+
+**Priority: P1, find-in-page.**
 
 **Contains.** The plugin of the design doc, Section 3.9, and `SearchMatch`. A sample with a search bar.
 
 **Depends on the decisions.** D4 decides what happens to the active match when a text arrives. D2 and D3 decide whether `decorationsPerFrame`, which spreads new decorations over frames, is needed in the first version.
 
 **Tests.** Matches across texts, the count and the index after a frame, next and previous, a lazy list scrolled upward, a covered route, and `active_match_lag_test.dart` as the record of what D4 decided.
+
+### PR 12: Offscreen content
+
+**Priority: P2.**
+
+**Contains.** `OffscreenRenderingPolicy`, `OffscreenContentRenderingStrategy`, and `Viewport` reading them. Independent of text plugins. The same as in the painter plan.
+
+### PR 13: `TextPlugin.needsOffscreenContent` and scope wiring
+
+**Priority: P2.**
+
+**Contains.** A scope whose plugins ask for offscreen content installs the eager policy for its subtree.
+
+**To say in the description.** With spans this is the main way to get many mounted texts, and so the main way to reach the cost of D2 and D3.
 
 ---
 
