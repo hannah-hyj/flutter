@@ -50,10 +50,9 @@ class SpoilerMaskPlugin extends TextPlugin {
   final Map<TextDelegate, List<_Spoiler>> _spoilers =
       <TextDelegate, List<_Spoiler>>{};
 
-  // The paint order is above a link plugin, so that a hidden link cannot be
-  // opened.
-  @override
-  int get paintOrder => 10;
+  // Install this plugin after a link plugin (an inner scope, or later in the
+  // list of a scope), so that it wins on a range that both decorate and a
+  // hidden link cannot be opened.
 
   @override
   void didAddText(TextDelegate delegate) => _scan(delegate);

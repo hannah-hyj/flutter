@@ -93,6 +93,12 @@ void main() {
   setUpAll(_loadRoboto);
 
   testWidgets('what only a span can do, rendered', (WidgetTester tester) async {
+    // One row puts a widget in the line, which needs the span to be built in
+    // the widget layer.
+    debugDefaultTextDecorationLayer = TextDecorationLayer.widget;
+    addTearDown(
+      () => debugDefaultTextDecorationLayer = TextDecorationLayer.render,
+    );
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);

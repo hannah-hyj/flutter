@@ -3757,10 +3757,6 @@ class _SelectionHighlightTextPlugin extends TextPlugin {
   @override
   bool get handlesSelectionHighlight => true;
 
-  // The selection is shown over every other decoration.
-  @override
-  int get paintOrder => 1 << 30;
-
   @override
   void didAddText(TextDelegate delegate) {
     void listener() => delegate.markNeedsDecoration();

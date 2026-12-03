@@ -102,7 +102,7 @@ void main() {
         _style(1, 5, _yellow),
       ]);
       expect(result.span.toPlainText(), 'abcdef');
-      const TextStyle base = TextStyle(fontSize: 20);
+      const base = TextStyle(fontSize: 20);
       expect(_leaves(result.span), <(String, TextStyle?)>[
         ('a', base),
         ('b', base.merge(_yellow)),
@@ -270,6 +270,42 @@ void main() {
       expect(result.toOriginalOffset(7), 6);
       expect(result.toOriginalOffset(6), 6);
       expect(result.toOriginalOffset(12), 11);
+    });
+
+    test('many overlapping decorations: each character has the styles that cover it', () {
+      // 100 spans of 10 characters, and 400 decorations of different lengths
+      // that overlap each other. The expected style of a character is
+      // computed here without the merge: every decoration that covers it, in
+      // the order of the list.
+      final span = TextSpan(
+        children: <InlineSpan>[for (var i = 0; i < 100; i += 1) const TextSpan(text: '0123456789')],
+      );
+      final decorations = <TextSpanDecoration>[
+        for (var i = 0; i < 400; i += 1)
+          _style(
+            (i * 37) % 1000,
+            (i * 37) % 1000 + 1 + (i * 13) % 40,
+            i.isEven
+                ? TextStyle(backgroundColor: Color(0xFF000000 + i))
+                : TextStyle(color: Color(0xFF000000 + i)),
+          ),
+      ];
+      final InlineSpan result = decorateTextSpan(span, decorations).span;
+      expect(result.toPlainText(), span.toPlainText());
+      var offset = 0;
+      for (final (String text, TextStyle? style) in _leaves(result)) {
+        for (var i = 0; i < text.length; i += 1) {
+          TextStyle? expected;
+          for (final decoration in decorations) {
+            if (decoration.range.start <= offset + i && offset + i < decoration.range.end) {
+              expected = expected?.merge(decoration.style) ?? decoration.style;
+            }
+          }
+          expect(style, expected, reason: 'offset ${offset + i}');
+        }
+        offset += text.length;
+      }
+      expect(offset, 1000);
     });
 
     test('a style-only change compares as paint, a new split as layout (F1, F2)', () {

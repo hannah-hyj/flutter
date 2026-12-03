@@ -243,7 +243,7 @@ class ReadAloudPlugin extends TextPlugin with ChangeNotifier {
     final ReadAloudWord? previousWord = currentWord;
     _words.clear();
     final List<TextDelegate> sortedDelegates = _delegates.toList();
-    TextDelegate.sortInDocumentOrder(sortedDelegates);
+    TextPlugin.sortInDocumentOrder(sortedDelegates);
     for (final delegate in sortedDelegates) {
       final String plainText = delegate.text;
       for (final RegExpMatch match in _wordPattern.allMatches(plainText)) {

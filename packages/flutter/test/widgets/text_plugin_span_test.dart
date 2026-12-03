@@ -16,16 +16,12 @@ const Color _orange = Color(0xFFFF8800);
 
 /// Highlights every occurrence of [word].
 class _WordPlugin extends TextPlugin {
-  _WordPlugin(this.word, {this.order = 0, this.color = _yellow});
+  _WordPlugin(this.word, {this.color = _yellow});
 
   String word;
-  final int order;
   final Color color;
   final List<String> log = <String>[];
   final Set<TextDelegate> delegates = <TextDelegate>{};
-
-  @override
-  int get paintOrder => order;
 
   @override
   void didAddText(TextDelegate delegate) {
@@ -75,7 +71,7 @@ class _WordPlugin extends TextPlugin {
 }
 
 class _OtherWordPlugin extends _WordPlugin {
-  _OtherWordPlugin(super.word, {super.order, super.color});
+  _OtherWordPlugin(super.word, {super.color});
 }
 
 /// The texts of the leaf spans that have [color] as background.
@@ -119,7 +115,7 @@ void main() {
         debugDefaultTextDecorationLayer = layer;
       });
       tearDown(() {
-        debugDefaultTextDecorationLayer = TextDecorationLayer.widget;
+        debugDefaultTextDecorationLayer = TextDecorationLayer.render;
       });
 
       testWidgets('a plugin decorates the text, and the lifecycle runs before buildDecorations', (
@@ -234,16 +230,42 @@ void main() {
         expect(plugin.buildCount, 2);
       });
 
-      testWidgets('two plugins: the higher paintOrder wins an overlap', (
+      testWidgets('two plugins: the one that is installed later wins an overlap', (
         WidgetTester tester,
       ) async {
-        final low = _WordPlugin('hello world');
-        final high = _OtherWordPlugin('lo wo', order: 1, color: _orange);
+        final first = _WordPlugin('hello world');
+        final second = _OtherWordPlugin('lo wo', color: _orange);
         await tester.pumpWidget(
           _app(
             TextPluginScope.multiple(
-              plugins: <TextPlugin>[high, low],
+              plugins: <TextPlugin>[first, second],
               child: const Text('hello world'),
+            ),
+          ),
+        );
+        expect(_highlightedIn(tester, 'hello world'), <String>['hel', 'rld']);
+        expect(_highlightedIn(tester, 'hello world', _orange), <String>['lo wo']);
+
+        // The other order: the first plugin of the list loses.
+        await tester.pumpWidget(
+          _app(
+            TextPluginScope.multiple(
+              plugins: <TextPlugin>[second, first],
+              child: const Text('hello world'),
+            ),
+          ),
+        );
+        // The text is still cut where the other decoration starts and ends.
+        expect(_highlightedIn(tester, 'hello world'), <String>['hel', 'lo wo', 'rld']);
+        expect(_highlightedIn(tester, 'hello world', _orange), isEmpty);
+
+        // A plugin of an inner scope is installed later than one of an outer
+        // scope.
+        await tester.pumpWidget(
+          _app(
+            TextPluginScope(
+              plugin: first,
+              child: TextPluginScope(plugin: second, child: const Text('hello world')),
             ),
           ),
         );
@@ -683,10 +705,11 @@ void main() {
         controller.jumpTo(2500);
         await tester.pump();
         final List<TextDelegate> sorted = plugin.delegates.toList()..shuffle();
-        TextDelegate.sortInDocumentOrder(sorted);
+        TextPlugin.sortInDocumentOrder(sorted);
         final List<String> texts = sorted.map((TextDelegate d) => d.text).toList();
         expect(texts, texts.toList()..sort());
-        final List<TextDelegate> compared = plugin.delegates.toList()..sort();
+        final List<TextDelegate> compared = plugin.delegates.toList()
+          ..sort(TextPlugin.compareDocumentOrder);
         expect(compared.map((TextDelegate d) => d.text).toList(), texts);
       });
 
@@ -797,7 +820,7 @@ void main() {
     // learns about a text after layout, as the painter prototype does, and
     // only then can ask for a decoration.
     debugDefaultTextDecorationLayer = TextDecorationLayer.render;
-    addTearDown(() => debugDefaultTextDecorationLayer = TextDecorationLayer.widget);
+    addTearDown(() => debugDefaultTextDecorationLayer = TextDecorationLayer.render);
     final plugin = _LatePlugin();
     final controller = ScrollController();
     addTearDown(controller.dispose);

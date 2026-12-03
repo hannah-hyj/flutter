@@ -51,7 +51,7 @@ void main() {
       });
 
       tearDown(() {
-        debugDefaultTextDecorationLayer = TextDecorationLayer.widget;
+        debugDefaultTextDecorationLayer = TextDecorationLayer.render;
       });
 
       SearchInPagePlugin makePlugin() {

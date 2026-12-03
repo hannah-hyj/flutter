@@ -70,7 +70,7 @@ void main() {
 
   tearDown(() {
     debugPaintHighlightsInFramework = false;
-    debugDefaultTextDecorationLayer = TextDecorationLayer.widget;
+    debugDefaultTextDecorationLayer = TextDecorationLayer.render;
   });
 
   for (final TextDecorationLayer layer in TextDecorationLayer.values) {

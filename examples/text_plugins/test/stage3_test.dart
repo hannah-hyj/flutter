@@ -110,8 +110,13 @@ Future<String?> _selectAcross(
 }
 
 void main() {
+  // Stage 3 needs the span to be built in the widget layer.
   setUp(() {
     debugDefaultTextDecorationLayer = TextDecorationLayer.widget;
+  });
+
+  tearDown(() {
+    debugDefaultTextDecorationLayer = TextDecorationLayer.render;
   });
 
   group('mention chip', () {

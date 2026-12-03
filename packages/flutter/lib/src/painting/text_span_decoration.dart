@@ -5,6 +5,8 @@
 /// @docImport 'text_painter.dart';
 library;
 
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -279,12 +281,66 @@ class _Decorator {
       cuts.add(decoration.range.start);
     }
     _cuts = cuts.toList()..sort();
+    _activeStyles = _sweep();
+  }
+
+  // For the interval between _cuts[i] and _cuts[i + 1]: the indices in
+  // [_styles] of the decorations that cover it, in the order of the list.
+  //
+  // One sweep over the cuts, so that a piece of text finds its decorations
+  // without a loop over all of them.
+  List<List<int>> _sweep() {
+    if (_styles.isEmpty || _cuts.length < 2) {
+      return const <List<int>>[];
+    }
+    final byStart = List<int>.generate(_styles.length, (int i) => i);
+    final List<int> byEnd = byStart.toList();
+    byStart.sort((int a, int b) => _styles[a].range.start.compareTo(_styles[b].range.start));
+    byEnd.sort((int a, int b) => _styles[a].range.end.compareTo(_styles[b].range.end));
+    final active = SplayTreeSet<int>();
+    var nextStart = 0;
+    var nextEnd = 0;
+    return List<List<int>>.generate(_cuts.length - 1, (int interval) {
+      final int offset = _cuts[interval];
+      while (nextEnd < byEnd.length && _styles[byEnd[nextEnd]].range.end <= offset) {
+        active.remove(byEnd[nextEnd]);
+        nextEnd += 1;
+      }
+      while (nextStart < byStart.length && _styles[byStart[nextStart]].range.start <= offset) {
+        active.add(byStart[nextStart]);
+        nextStart += 1;
+      }
+      return active.isEmpty ? const <int>[] : active.toList(growable: false);
+    }, growable: false);
+  }
+
+  // The indices in [_styles] of the decorations that overlap the text from
+  // [start] to [end], in the order of the list.
+  Iterable<int> _stylesOverlapping(int start, int end) {
+    // The interval that contains [start] ends at the first cut after it.
+    int interval = _lowerBound(start + 1) - 1;
+    if (interval < 0) {
+      interval = 0;
+    }
+    if (interval >= _activeStyles.length || _cuts[interval] >= end) {
+      return const <int>[];
+    }
+    if (interval + 1 >= _activeStyles.length || _cuts[interval + 1] >= end) {
+      // The common case: a piece is inside one interval.
+      return _activeStyles[interval];
+    }
+    final overlapping = SplayTreeSet<int>();
+    for (; interval < _activeStyles.length && _cuts[interval] < end; interval += 1) {
+      overlapping.addAll(_activeStyles[interval]);
+    }
+    return overlapping;
   }
 
   final List<TextSpanDecoration> _styles = <TextSpanDecoration>[];
   final List<TextSpanDecoration> _replacements = <TextSpanDecoration>[];
   final List<TextSpanDecoration> _insertions = <TextSpanDecoration>[];
   late final List<int> _cuts;
+  late final List<List<int>> _activeStyles;
 
   bool get isEmpty => _styles.isEmpty && _replacements.isEmpty && _insertions.isEmpty;
 
@@ -315,10 +371,8 @@ class _Decorator {
   }
 
   bool _touches(int start, int end) {
-    for (final TextSpanDecoration decoration in _styles) {
-      if (decoration.range.start < end && decoration.range.end > start) {
-        return true;
-      }
+    if (_stylesOverlapping(start, end).isNotEmpty) {
+      return true;
     }
     for (final TextSpanDecoration decoration in _replacements) {
       if (decoration.range.start < end && decoration.range.end > start) {
@@ -517,14 +571,12 @@ class _Decorator {
     PointerEnterEventListener? onEnter;
     PointerExitEventListener? onExit;
     String? semanticsLabel;
-    for (final TextSpanDecoration decoration in _styles) {
+    // A piece is never cut by a decoration, so a decoration that overlaps it
+    // covers it. An atomic span is the exception: it is one piece that a
+    // decoration may only partly cover.
+    for (final int index in _stylesOverlapping(start, end)) {
+      final TextSpanDecoration decoration = _styles[index];
       final TextRange range = decoration.range;
-      // A piece is never cut by a decoration, so a decoration that overlaps
-      // it covers it. An atomic span is the exception: it is one piece that a
-      // decoration may only partly cover.
-      if (range.start >= end || range.end <= start) {
-        continue;
-      }
       if (decoration.style != null) {
         style = style?.merge(decoration.style) ?? decoration.style;
       }

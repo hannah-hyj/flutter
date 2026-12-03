@@ -59,7 +59,7 @@ void main() {
       });
       tearDown(() {
         linkify.dispose();
-        debugDefaultTextDecorationLayer = TextDecorationLayer.widget;
+        debugDefaultTextDecorationLayer = TextDecorationLayer.render;
       });
 
       const text = 'See https://flutter.dev for more.';
@@ -629,11 +629,10 @@ class _TapPlugin extends TextPlugin {
   void dispose() => _recognizer.dispose();
 }
 
+// A second type, so that a scope can hold it next to a _TapPlugin. It is
+// installed after the other one, so it wins an overlap.
 class _HighTapPlugin extends _TapPlugin {
   _HighTapPlugin(super.range, super.onTap);
-
-  @override
-  int get paintOrder => 1;
 }
 
 class _HoverCountPlugin extends TextPlugin {

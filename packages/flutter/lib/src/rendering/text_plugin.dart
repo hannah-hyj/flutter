@@ -33,11 +33,12 @@ enum TextDecorationLayer {
 /// The [TextDecorationLayer] of a [TextPluginScope] that does not choose one.
 ///
 /// Experiment only. Tests set it to run the same test on both options. The
-/// initial value can be chosen with `--dart-define=TEXT_DECORATION_LAYER=render`.
+/// initial value is [TextDecorationLayer.render], which is the proposed
+/// design. `--dart-define=TEXT_DECORATION_LAYER=widget` chooses the other.
 TextDecorationLayer debugDefaultTextDecorationLayer =
-    const String.fromEnvironment('TEXT_DECORATION_LAYER') == 'render'
-    ? TextDecorationLayer.render
-    : TextDecorationLayer.widget;
+    const String.fromEnvironment('TEXT_DECORATION_LAYER') == 'widget'
+    ? TextDecorationLayer.widget
+    : TextDecorationLayer.render;
 
 /// Whether a decoration that only sets a background color is painted by the
 /// render object of the text, instead of being put into the span.
@@ -87,16 +88,6 @@ abstract class TextPlugin {
   /// Defaults to `false`.
   bool get needsOffscreenContent => false;
 
-  /// The relative order of this plugin compared to other [TextPlugin]s on the
-  /// same text.
-  ///
-  /// Where the decorations of two plugins overlap, the plugin with the higher
-  /// [paintOrder] wins. When two plugins have the same [paintOrder], the one
-  /// from the inner [TextPluginScope] wins.
-  ///
-  /// Defaults to `0`.
-  int get paintOrder => 0;
-
   /// Whether this plugin shows the selection of static text, so that
   /// [RenderParagraph] does not paint its own highlight.
   @internal
@@ -117,7 +108,7 @@ abstract class TextPlugin {
   /// This runs while the text is being built, before [buildDecorations] is
   /// called for it. The text has no layout yet, and the render tree around it
   /// may be incomplete, so the document order of [delegate]
-  /// ([TextDelegate.compareTo]) is not reliable here.
+  /// ([compareDocumentOrder]) is not reliable here.
   ///
   /// A plugin must not notify listeners synchronously from this callback. Use
   /// [deferToEndOfFrame].
@@ -159,6 +150,164 @@ abstract class TextPlugin {
       callback();
     }
   }
+
+  /// Compares two [TextDelegate]s according to their logical document order
+  /// in the render tree: the order of the children of each render object.
+  ///
+  /// The order is only reliable once the frame has been laid out. During
+  /// build, which is when the lifecycle callbacks of a [TextPlugin] run, the
+  /// render tree may be incomplete.
+  ///
+  /// This is a helper. The framework does not keep the delegates of a plugin
+  /// in any order.
+  ///
+  /// To order many delegates, use [sortInDocumentOrder], which walks the tree
+  /// once instead of comparing pairs.
+  static int compareDocumentOrder(TextDelegate a, TextDelegate b) {
+    final TextDelegateHostMixin? host = a._host;
+    final TextDelegateHostMixin? otherHost = b._host;
+    if (identical(a, b) || (host != null && identical(host, otherHost))) {
+      return 0;
+    }
+    if (host == null || otherHost == null) {
+      return identityHashCode(a._set).compareTo(identityHashCode(b._set));
+    }
+
+    final thisAncestors = <RenderObject>[];
+    for (RenderObject? node = host; node != null; node = node.parent) {
+      thisAncestors.add(node);
+    }
+
+    final otherAncestors = <RenderObject>[];
+    for (RenderObject? node = otherHost; node != null; node = node.parent) {
+      otherAncestors.add(node);
+    }
+
+    int thisIndex = thisAncestors.length - 1;
+    int otherIndex = otherAncestors.length - 1;
+
+    if (!identical(thisAncestors[thisIndex], otherAncestors[otherIndex])) {
+      // The two render objects do not share a common root (e.g., one is detached).
+      return identityHashCode(host).compareTo(identityHashCode(otherHost));
+    }
+
+    while (thisIndex >= 0 &&
+        otherIndex >= 0 &&
+        identical(thisAncestors[thisIndex], otherAncestors[otherIndex])) {
+      thisIndex -= 1;
+      otherIndex -= 1;
+    }
+
+    if (thisIndex < 0) {
+      return -1;
+    }
+    if (otherIndex < 0) {
+      return 1;
+    }
+
+    final RenderObject commonParent = thisAncestors[thisIndex + 1];
+    final RenderObject thisBranch = thisAncestors[thisIndex];
+    final RenderObject otherBranch = otherAncestors[otherIndex];
+
+    final int? siblingOrder = _compareSiblings(thisBranch, otherBranch);
+    if (siblingOrder != null) {
+      return siblingOrder;
+    }
+
+    var comparisonResult = 0;
+    void findFirstChild(RenderObject child) {
+      if (comparisonResult != 0) {
+        return;
+      }
+      if (identical(child, thisBranch)) {
+        comparisonResult = -1;
+      } else if (identical(child, otherBranch)) {
+        comparisonResult = 1;
+      }
+    }
+
+    commonParent.visitChildren(findFirstChild);
+    return comparisonResult;
+  }
+
+  static RenderObject? _nextSibling(RenderObject? node) {
+    final ParentData? parentData = node?.parentData;
+    return parentData is ContainerParentDataMixin<RenderObject> ? parentData.nextSibling : null;
+  }
+
+  static int? _compareSiblings(RenderObject a, RenderObject b) {
+    if (a.parentData is! ContainerParentDataMixin<RenderObject> ||
+        b.parentData is! ContainerParentDataMixin<RenderObject>) {
+      return null;
+    }
+    RenderObject? afterA = _nextSibling(a);
+    RenderObject? afterB = _nextSibling(b);
+    while (afterA != null || afterB != null) {
+      if (identical(afterA, b)) {
+        return -1;
+      }
+      if (identical(afterB, a)) {
+        return 1;
+      }
+      afterA = _nextSibling(afterA);
+      afterB = _nextSibling(afterB);
+    }
+    return null;
+  }
+
+  /// Sorts [delegates] in place into logical document order, the order that
+  /// [compareDocumentOrder] defines, with one walk of the render tree.
+  static void sortInDocumentOrder(List<TextDelegate> delegates) {
+    if (delegates.length < 2) {
+      return;
+    }
+    final delegatesByRenderObject = <RenderObject, List<TextDelegate>>{};
+    final marked = <RenderObject>{};
+    RenderObject? root;
+    for (final delegate in delegates) {
+      final TextDelegateHostMixin? host = delegate._host;
+      if (host == null) {
+        delegates.sort(compareDocumentOrder);
+        return;
+      }
+      (delegatesByRenderObject[host] ??= <TextDelegate>[]).add(delegate);
+      RenderObject? node = host;
+      RenderObject? top;
+      while (node != null && marked.add(node)) {
+        top = node;
+        node = node.parent;
+      }
+      if (node == null && top != null) {
+        if (root != null && !identical(root, top)) {
+          // The delegates are not in one tree, for example because one is
+          // detached. Fall back to comparing pairs.
+          delegates.sort(compareDocumentOrder);
+          return;
+        }
+        root = top;
+      }
+    }
+    if (root == null) {
+      return;
+    }
+
+    final sorted = <TextDelegate>[];
+    void visit(RenderObject node) {
+      final List<TextDelegate>? atNode = delegatesByRenderObject[node];
+      if (atNode != null) {
+        sorted.addAll(atNode);
+      }
+      node.visitChildren((RenderObject child) {
+        if (marked.contains(child)) {
+          visit(child);
+        }
+      });
+    }
+
+    visit(root);
+    assert(sorted.length == delegates.length);
+    delegates.setAll(0, sorted);
+  }
 }
 
 /// A delegate representing one text registered with a [TextPlugin].
@@ -170,11 +319,10 @@ abstract class TextPlugin {
 ///  * Ask for [TextPlugin.buildDecorations] to be called again
 ///    ([markNeedsDecoration]).
 ///  * Scroll enclosing viewports to reveal a range ([ensureVisible]).
-///  * Sort delegates in document order ([compareTo], [sortInDocumentOrder]).
 ///  * Listen for changes of the text and of the selection ([addListener]).
 ///
 /// The delegate does not expose the layout of the text.
-class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
+class TextDelegate extends ChangeNotifier {
   TextDelegate._(this._set, this.plugin) {
     if (kFlutterMemoryAllocationsEnabled) {
       ChangeNotifier.maybeDispatchObjectCreation(this);
@@ -320,162 +468,6 @@ class TextDelegate extends ChangeNotifier implements Comparable<TextDelegate> {
     host.showOnScreen(descendant: host, rect: rect, duration: duration, curve: curve);
   }
 
-  /// Compares this [TextDelegate] with [other] according to their logical
-  /// document order in the render tree.
-  ///
-  /// The order is only reliable once the frame has been laid out. During
-  /// build, which is when the lifecycle callbacks of a [TextPlugin] run, the
-  /// render tree may be incomplete.
-  ///
-  /// To order many delegates, use [sortInDocumentOrder], which walks the tree
-  /// once instead of comparing pairs.
-  @override
-  int compareTo(TextDelegate other) {
-    final TextDelegateHostMixin? host = _host;
-    final TextDelegateHostMixin? otherHost = other._host;
-    if (identical(this, other) || (host != null && identical(host, otherHost))) {
-      return 0;
-    }
-    if (host == null || otherHost == null) {
-      return identityHashCode(_set).compareTo(identityHashCode(other._set));
-    }
-
-    final thisAncestors = <RenderObject>[];
-    for (RenderObject? node = host; node != null; node = node.parent) {
-      thisAncestors.add(node);
-    }
-
-    final otherAncestors = <RenderObject>[];
-    for (RenderObject? node = otherHost; node != null; node = node.parent) {
-      otherAncestors.add(node);
-    }
-
-    int thisIndex = thisAncestors.length - 1;
-    int otherIndex = otherAncestors.length - 1;
-
-    if (!identical(thisAncestors[thisIndex], otherAncestors[otherIndex])) {
-      // The two render objects do not share a common root (e.g., one is detached).
-      return identityHashCode(host).compareTo(identityHashCode(otherHost));
-    }
-
-    while (thisIndex >= 0 &&
-        otherIndex >= 0 &&
-        identical(thisAncestors[thisIndex], otherAncestors[otherIndex])) {
-      thisIndex -= 1;
-      otherIndex -= 1;
-    }
-
-    if (thisIndex < 0) {
-      return -1;
-    }
-    if (otherIndex < 0) {
-      return 1;
-    }
-
-    final RenderObject commonParent = thisAncestors[thisIndex + 1];
-    final RenderObject thisBranch = thisAncestors[thisIndex];
-    final RenderObject otherBranch = otherAncestors[otherIndex];
-
-    final int? siblingOrder = _compareSiblings(thisBranch, otherBranch);
-    if (siblingOrder != null) {
-      return siblingOrder;
-    }
-
-    var comparisonResult = 0;
-    void findFirstChild(RenderObject child) {
-      if (comparisonResult != 0) {
-        return;
-      }
-      if (identical(child, thisBranch)) {
-        comparisonResult = -1;
-      } else if (identical(child, otherBranch)) {
-        comparisonResult = 1;
-      }
-    }
-
-    commonParent.visitChildren(findFirstChild);
-    return comparisonResult;
-  }
-
-  static RenderObject? _nextSibling(RenderObject? node) {
-    final ParentData? parentData = node?.parentData;
-    return parentData is ContainerParentDataMixin<RenderObject> ? parentData.nextSibling : null;
-  }
-
-  static int? _compareSiblings(RenderObject a, RenderObject b) {
-    if (a.parentData is! ContainerParentDataMixin<RenderObject> ||
-        b.parentData is! ContainerParentDataMixin<RenderObject>) {
-      return null;
-    }
-    RenderObject? afterA = _nextSibling(a);
-    RenderObject? afterB = _nextSibling(b);
-    while (afterA != null || afterB != null) {
-      if (identical(afterA, b)) {
-        return -1;
-      }
-      if (identical(afterB, a)) {
-        return 1;
-      }
-      afterA = _nextSibling(afterA);
-      afterB = _nextSibling(afterB);
-    }
-    return null;
-  }
-
-  /// Sorts [delegates] in place into logical document order, the order that
-  /// [compareTo] defines, with one walk of the render tree.
-  static void sortInDocumentOrder(List<TextDelegate> delegates) {
-    if (delegates.length < 2) {
-      return;
-    }
-    final delegatesByRenderObject = <RenderObject, List<TextDelegate>>{};
-    final marked = <RenderObject>{};
-    RenderObject? root;
-    for (final delegate in delegates) {
-      final TextDelegateHostMixin? host = delegate._host;
-      if (host == null) {
-        delegates.sort();
-        return;
-      }
-      (delegatesByRenderObject[host] ??= <TextDelegate>[]).add(delegate);
-      RenderObject? node = host;
-      RenderObject? top;
-      while (node != null && marked.add(node)) {
-        top = node;
-        node = node.parent;
-      }
-      if (node == null && top != null) {
-        if (root != null && !identical(root, top)) {
-          // The delegates are not in one tree, for example because one is
-          // detached. Fall back to comparing pairs.
-          delegates.sort();
-          return;
-        }
-        root = top;
-      }
-    }
-    if (root == null) {
-      return;
-    }
-
-    final sorted = <TextDelegate>[];
-    void visit(RenderObject node) {
-      final List<TextDelegate>? atNode = delegatesByRenderObject[node];
-      if (atNode != null) {
-        sorted.addAll(atNode);
-      }
-      node.visitChildren((RenderObject child) {
-        if (marked.contains(child)) {
-          visit(child);
-        }
-      });
-    }
-
-    visit(root);
-    assert(sorted.length == delegates.length);
-    delegates.setAll(0, sorted);
-  }
-
   void _notifyChanged() {
     notifyListeners();
   }
@@ -586,6 +578,16 @@ class TextDelegateSet {
     _textDirection = textDirection;
     _isEditable = isEditable;
 
+    // Plugins are applied in the order in which they are installed, and a
+    // later plugin wins an overlap. The one exception is the plugin that shows
+    // the selection (an experiment): it is applied last, wherever it is
+    // installed, so that the selection shows over every other decoration.
+    if (plugins.any((TextPlugin plugin) => plugin.handlesSelectionHighlight)) {
+      plugins = <TextPlugin>[
+        ...plugins.where((TextPlugin plugin) => !plugin.handlesSelectionHighlight),
+        ...plugins.where((TextPlugin plugin) => plugin.handlesSelectionHighlight),
+      ];
+    }
     final Map<TextPlugin, TextDelegate> oldDelegates = _delegates;
     var same = oldDelegates.length == plugins.length;
     if (same) {
@@ -885,16 +887,11 @@ mixin TextDelegateHostMixin on RenderBox {
       }
       return;
     }
-    final sorted = <TextPlugin>[...plugins];
-    mergeSort<TextPlugin>(
-      sorted,
-      compare: (TextPlugin a, TextPlugin b) => a.paintOrder.compareTo(b.paintOrder),
-    );
     final TextDelegateSet set = _ownSet ??= TextDelegateSet(
       onNeedsDecoration: _scheduleOwnDecorations,
     ).._host = this;
     set.update(
-      plugins: sorted,
+      plugins: plugins,
       span: textSpan,
       textDirection: textDirection,
       isEditable: isTextEditable,

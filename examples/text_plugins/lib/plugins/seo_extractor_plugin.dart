@@ -25,7 +25,8 @@ class SeoExtractorPlugin extends TextPlugin with ChangeNotifier {
     if (_disposed) {
       return;
     }
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
       if (!_notificationScheduled) {
         _notificationScheduled = true;
         SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -73,7 +74,9 @@ class SeoExtractorPlugin extends TextPlugin with ChangeNotifier {
   /// suitable for search engine indexing.
   String toJsonLd() {
     final List<String> blocks = extractedBlocks;
-    final String headline = blocks.isNotEmpty ? blocks.first : 'Untitled Flutter Page';
+    final String headline = blocks.isNotEmpty
+        ? blocks.first
+        : 'Untitled Flutter Page';
     final String articleBody = blocks.join('\n\n');
     final payload = <String, Object>{
       '@context': 'https://schema.org',

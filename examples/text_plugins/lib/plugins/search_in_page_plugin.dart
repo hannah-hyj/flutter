@@ -194,7 +194,7 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     }
     _orderDirty = false;
     final List<TextDelegate> ordered = _matchesByDelegate.keys.toList();
-    TextDelegate.sortInDocumentOrder(ordered);
+    TextPlugin.sortInDocumentOrder(ordered);
     _matches = <SearchMatch>[
       for (final TextDelegate delegate in ordered)
         ..._matchesByDelegate[delegate]!,
