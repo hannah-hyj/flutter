@@ -611,14 +611,14 @@ The prototype was built to compare, and it was cut from the painter prototype be
 
 | This document | The prototype |
 | :--- | :--- |
-| Plugins are ordered as they are installed. No number | `TextPlugin.paintOrder` is still there, and the later plugin by that order wins an overlap |
-| `TextPlugin.compareDocumentOrder` and `TextPlugin.sortInDocumentOrder`. `TextDelegate` is not `Comparable` | `TextDelegate.compareTo` and `TextDelegate.sortInDocumentOrder` |
-| The render object builds the span. The widget layer only for a text with a widget on it | Both versions are complete, behind a switch: `TextPluginScope.decorationLayer` and `debugDefaultTextDecorationLayer`. The combination was not built |
-| The framework may paint paint-only decorations itself (an open question) | Built for a background color, behind `debugPaintHighlightsInFramework` |
-| | `TextPlugin.notifiesDecorationChanges`: every text of the scope is asked again when the plugin notifies. A simpler and slower way than `markNeedsDecoration()` |
-| | `TextDelegate.selections` and `selectionColor`, and an internal `handlesSelectionHighlight`, for the selection experiment |
+| The render object builds the span. The widget layer only for a text with a widget on it | The render object builds the span by default. The widget-layer version is complete too, behind a switch for experiments: `TextPluginScope.decorationLayer` and `debugDefaultTextDecorationLayer`. The combination was not built |
+| The framework may paint paint-only decorations itself (an open question) | Built for a background color, behind `debugPaintHighlightsInFramework`, off by default |
+| | `TextPlugin.notifiesDecorationChanges`: every text of the scope is asked again when the plugin notifies. A simpler and slower way than `markNeedsDecoration()`. The benchmark uses it to compare the two |
+| | `TextDelegate.selections` and `selectionColor`, and an internal `handlesSelectionHighlight`, for the selection experiment, off by default |
 | A host for stage 3 | A small version, in the widget-layer version only |
 | The demo app shows all stages | The demo app shows the four stage 1 plugins. The stage 2 and stage 3 plugins are in tests |
+
+Updated on 2026-12-03: the prototype now orders plugins as they are installed (no `paintOrder`), has `TextPlugin.compareDocumentOrder` and `TextPlugin.sortInDocumentOrder` (`TextDelegate` is not `Comparable`), and `Icon` opts out. The corner cases have tests in `text_plugin_corner_cases_test.dart`.
 
 ---
 

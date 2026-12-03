@@ -12,6 +12,8 @@
 > This report was written as a comparison before that decision, and it keeps the case for the painter in full ([Sections 2.3](#23-painter-pros) and [2.4](#24-painter-cons)).
 
 > [!NOTE]
+> **The span prototype changed after the measurements.** On 2026-12-03 it was brought in line with the design: plugins are ordered as they are installed (`paintOrder` is gone), document order is two static helpers on `TextPlugin`, the render object builds the span by default, the merge lost its quadratic step, and `Icon` opts out. The numbers, the listings and the line counts in this report are from before that.
+>
 > **The painter column is the painter prototype as it was measured**, at `0d2e3bd20d2`. After a later review the painter API changed: a plugin now returns its painters from `buildBackgroundPainter` and `buildForegroundPainter` instead of setting them on the delegate, `paintOrder` is gone, and the lifecycle callbacks run at the end of the layout of the text instead of in a new phase of the frame. Where that changes an argument, the text says so. The benchmark was not run again on the new painter API. The change is in when and how a painter is handed over, not in what a repaint costs, so I expect the painter numbers to hold, but that is not measured.
 
 ---
@@ -120,7 +122,7 @@ TextPluginScope(
 | `TextPlugin`, lifecycle | `didAddText`, `didUpdateText`, `didRemoveText` | The same three |
 | When the lifecycle runs | After layout. In a phase of the frame after the layout phase; since the review, at the end of the layout of the text | While the text is built, before layout |
 | `TextPlugin`, how it decorates | Nothing on the plugin. It sets painters on the delegate. Since the review: `buildBackgroundPainter(delegate)` and `buildForegroundPainter(delegate)` | `List<TextSpanDecoration> buildDecorations(TextDelegate delegate)` |
-| `TextPlugin`, other | `needsOffscreenContent`, `paintOrder` (removed since the review) | The same, and `notifiesDecorationChanges`, and the static `deferToEndOfFrame`. `paintOrder` will be removed here too |
+| `TextPlugin`, other | `needsOffscreenContent`, `paintOrder` (removed since the review) | The same, and `notifiesDecorationChanges`, and the static `deferToEndOfFrame`. `paintOrder` was removed here too on 2026-12-03 |
 | `TextDelegate`, reading | `text`, `textSpan`, `placeholderRanges`, `selections`, `selectionColor`, `textDirection`, `attached` | The same, and `isEditable`, `isSelectable` |
 | `TextDelegate`, decorating | `backgroundPainter`, `foregroundPainter` (settable). Since the review: `rebuildPainters()` | `markNeedsDecoration()` |
 | `TextDelegate`, other | `ensureVisible`, `compareTo`, `sortInDocumentOrder`, `addListener` | The same |
@@ -1054,7 +1056,7 @@ Where it can be wrong:
 
 - **Every number outside of Section 4.10 was measured before the engine fix.** A fix for the missed cache hit ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244)) is in review. Section 4.10 measures a hand backport of it on a local build, for some cases, once. When the fix reaches Flutter, the numbers for a new highlight in the other sections will be too high for pages on which no more than 128 texts change together.
 - **The painter numbers are from the painter API before its review.** The API changed afterwards (see the note at the top), and the benchmark was not run again on it.
-- **The cases by number of matches (Section 4.8) were run for the painter and Option A only**, once each. The quadratic step of the merge that they found is not fixed on this branch (it is on `text-plugin-span-1`, which was not benchmarked), so the numbers for one paragraph with 1,000 matches are about a third too high for the span approach.
+- **The cases by number of matches (Section 4.8) were run for the painter and Option A only**, once each. The quadratic step of the merge that they found was fixed on this branch on 2026-12-03, after the measurements, and the fix was not benchmarked. So the numbers for one paragraph with 1,000 matches are about a third too high for the span approach.
 - **One run per number**, with the variance stated in [Section 4](#4-performance). No low-end device, no web, no mobile.
 - **The profiler sees the UI thread only.** Time on the raster thread is not in any number of Section 4. A text with highlights is more draw calls, so the raster side may differ too. It was not measured.
 - **The split into Dart side and engine side is by the function at the top of the stack.** A sample in `malloc` that the engine called counts as engine. A sample in a VM stub counts as Dart. The sampling period is 1 ms, so a case of 0.02 ms a round is resolved only because the loop runs it many thousands of times.
