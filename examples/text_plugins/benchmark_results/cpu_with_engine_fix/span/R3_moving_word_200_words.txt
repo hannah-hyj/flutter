@@ -1,0 +1,81 @@
+CPU profile of the loop "R3 moving word 200 words"
+3835 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+61815 rounds in the loop, 0.1166 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   12.4 %     0.014 ms  DART SIDE
+   87.6 %     0.102 ms  ENGINE SIDE
+      0.3 %     0.000 ms  Dart: the plugin
+      2.1 %     0.002 ms  Dart: text plugin machinery of the framework
+      4.8 %     0.006 ms  Dart: the rest of the framework
+      5.3 %     0.006 ms  Dart VM: allocation, GC, stubs
+     15.7 %     0.018 ms  Engine: building a paragraph (ParagraphBuilder)
+     24.5 %     0.029 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+     33.8 %     0.039 ms  Engine: drawing the text (ui.Paragraph.paint)
+      0.7 %     0.001 ms  Engine: paragraph queries (boxes of a range and others)
+     12.9 %     0.015 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+   45.6 %     0.053 ms  layout
+   38.1 %     0.044 ms  paint
+    7.4 %     0.009 ms  composite
+    3.4 %     0.004 ms  frame start
+    5.5 %     0.006 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+    8.0 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    5.2 %  Native  skia::textlayout::TextWrapper::TextStretch::extend(skia::textlayout::Cluster*)
+    5.0 %  Native  skia::textlayout::Cluster::run() const
+    5.0 %  Native  SkRect::join(SkRect const&)
+    4.6 %  Native  SkUTF::UTF16ToUTF8(char*, int, unsigned short const*, unsigned long)
+    3.6 %  Native  _platform_memmove
+    3.0 %  Native  skia::textlayout::TextWrapper::lookAhead(float, skia::textlayout::Cluster*, bool)
+    2.3 %  Native  impeller::MakeTextFrameFromTextBlobSkia(sk_sp<SkTextBlob> const&)
+    2.0 %  Native  skia::textlayout::Cluster::isSoftBreak() const
+    1.8 %  Native  _xzm_free_tc
+    1.8 %  Native  skia::textlayout::Cluster::runOrNull() const
+    1.7 %  Native  skia::textlayout::Run::copyTo(SkTextBlobBuilder&, unsigned long, unsigned long) const
+    1.7 %  Native  SkTextBlobBuilder::TightRunBounds(SkTextBlob::RunRecord const&)
+    1.6 %  Native  _tlv_get_addr
+    1.6 %  Native  SkStrike::internalPrepare(SkSpan<unsigned short const>, SkStrike::PathDetail, SkGlyph const**)
+    1.4 %  Native  SkGlyph::setPath(SkArenaAlloc*, SkScalerContext*)
+    1.4 %  Native  _xzm_malloc_tc
+    1.3 %  Native  SkFont::getWidthsBounds(SkSpan<unsigned short const>, SkSpan<float>, SkSpan<SkRect>, SkPaint const*) const
+    1.2 %  Native  Dart_StringToUTF16
+    1.0 %  Native  _malloc_zone_malloc
+    0.9 %  Native  skia::textlayout::ParagraphCache::updateTo(skia::textlayout::ParagraphImpl*, skia::textlayout::ParagraphCache::Entry con...
+    0.9 %  Native  SkGlyph::path() const
+    0.9 %  Native  operator new[](unsigned long, std::align_val_t)
+    0.8 %  Dart  _OneByteString._substringUncheckedNative
+    0.7 %  Native  skia::textlayout::TextWrapper::breakTextIntoLines(skia::textlayout::ParagraphImpl*, float, std::__fl::function<void (ski...
+    0.7 %  Native  __CFStringEqual
+    0.7 %  Native  _free
+    0.6 %  Native  dart::StackResource::~StackResource()
+    0.6 %  Stub  [Stub] AllocateObjectParameterized
+    0.5 %  Native  SkStrike::metrics(SkSpan<unsigned short const>, SkGlyph const**)
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+      2.8 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      1.7 %  TextDelegateSet.decorate
+      1.6 %  decorateTextSpan
+      1.1 %  _Decorator.run
+      1.1 %  _Decorator._visit
+      0.9 %  _Decorator._piece
+  Text in the framework (Dart)
+     44.1 %  RenderParagraph.performLayout
+     43.7 %  TextPainter.layout
+     34.6 %  RenderParagraph.paint
+     33.9 %  TextPainter.paint
+     19.1 %  TextPainter._createParagraph
+      9.2 %  TextSpan.build
+      1.0 %  RenderParagraph._setPainterText
+  Text in the engine (native)
+     33.8 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+     33.8 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)
+     24.5 %  skia::textlayout::ParagraphImpl::layout(float)
+     19.5 %  skia::textlayout::ParagraphImpl::breakShapedTextIntoLines(float)
+      8.6 %  flutter::ParagraphBuilder::Create(_Dart_Handle*, _Dart_Handle*, _Dart_Handle*, std::__fl::basic_string<char, s...
+      5.1 %  flutter::ParagraphBuilder::addText(std::__fl::basic_string<char16_t, std::__fl::char_traits<char16_t>, std::__...
+      1.0 %  flutter::ParagraphBuilder::build(_Dart_Handle*)
+      0.9 %  flutter::ParagraphBuilder::pushStyle(tonic::TypedList<(Dart_TypedData_Type)6, int> const&, std::__fl::vector<s...

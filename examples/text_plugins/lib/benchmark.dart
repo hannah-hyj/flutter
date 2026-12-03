@@ -1187,9 +1187,13 @@ Future<void> _runProfilerLoops() async {
     if (!wanted(name)) {
       continue;
     }
+    // The words of each size have other numbers, so that no two of these
+    // texts begin or end with the same characters. The paragraph cache of the
+    // engine does not store a text that begins or ends like the one it stored
+    // last, and the five sizes in a row would otherwise hide a cache hit.
     final String text = List<String>.generate(
       words,
-      (int i) => 'word$i',
+      (int i) => 'word${i + words}',
     ).join(' ');
     final plugin = KaraokePlugin();
     await _mount(

@@ -1,0 +1,64 @@
+CPU profile of the loop "P1 N=1000 rebuild all, no-op plugin"
+3788 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+4750 rounds in the loop, 1.5685 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   99.5 %     1.560 ms  DART SIDE
+    0.5 %     0.008 ms  ENGINE SIDE
+      0.0 %     0.000 ms  Dart: the plugin
+     26.0 %     0.407 ms  Dart: text plugin machinery of the framework
+     73.0 %     1.145 ms  Dart: the rest of the framework
+      0.5 %     0.007 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+      0.0 %     0.000 ms  Engine: drawing the text (ui.Paragraph.paint)
+      0.0 %     0.000 ms  Engine: paragraph queries (boxes of a range and others)
+      0.5 %     0.008 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+   99.0 %     1.553 ms  build
+    0.1 %     0.001 ms  layout
+    0.1 %     0.002 ms  paint
+    0.8 %     0.012 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+   12.1 %  Dart  _HashMap.[]=
+   11.4 %  Dart  _HashSet.add
+    4.9 %  Stub  [Stub] Subtype6TestCache
+    4.7 %  Dart  PersistentHashMap.[]
+    4.4 %  Dart  _CompressedNode.get
+    3.7 %  Dart  Element.dependOnInheritedElement
+    2.9 %  Dart  Object.hashCode
+    2.7 %  Dart  InheritedModel._findModels
+    2.7 %  Dart  InheritedModel.inheritFrom
+    2.7 %  Dart  Element.dependOnInheritedWidgetOfExactType
+    2.5 %  Dart  _OneByteString.==
+    2.5 %  Stub  [Stub] SlowTypeTest
+    2.1 %  Dart  _Array.[]
+    2.1 %  Dart  Element.updateChildren
+    2.0 %  Dart  InheritedModelElement.updateDependencies
+    1.9 %  Stub  [Stub] AllocateArray
+    1.8 %  Dart  _HashMap.[]
+    1.4 %  Dart  Element.==
+    1.2 %  Dart  ComponentElement.performRebuild
+    1.1 %  Dart  Object._haveSameRuntimeType
+    1.0 %  Dart  dart.core._getHash
+    0.9 %  Dart  _GrowableList._GrowableList
+    0.8 %  Dart  Element.getElementForInheritedWidgetOfExactType
+    0.8 %  Stub  [Stub] Type Test Type: Element
+    0.8 %  Stub  [Stub] AllocateObject
+    0.8 %  Stub  [Stub] Type Test Type: InheritedElement
+    0.8 %  Dart  _GrowableList._grow
+    0.8 %  Dart  _Type.==
+    0.7 %  Stub  [Stub] AllocateObjectParameterized
+    0.7 %  Stub  [Stub] AllocateGrowableArray
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+     11.9 %  TextPluginSpanBuilder.wrap
+      8.3 %  TextPluginScope.decorationLayerOf
+      7.3 %  TextPluginScope.maybeOf
+      3.2 %  TextPluginScope.decorationVersionOf
+      2.5 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+  Text in the framework (Dart)
+  Text in the engine (native)

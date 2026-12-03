@@ -1,0 +1,42 @@
+CPU profile of the loop "P3 N=10000 keystroke no match"
+3875 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+2170 rounds in the loop, 3.4519 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   99.8 %     3.447 ms  DART SIDE
+    0.2 %     0.005 ms  ENGINE SIDE
+     99.6 %     3.439 ms  Dart: the plugin
+      0.0 %     0.000 ms  Dart: text plugin machinery of the framework
+      0.1 %     0.004 ms  Dart: the rest of the framework
+      0.1 %     0.004 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+      0.0 %     0.000 ms  Engine: drawing the text (ui.Paragraph.paint)
+      0.0 %     0.000 ms  Engine: paragraph queries (boxes of a range and others)
+      0.2 %     0.005 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+    0.1 %     0.002 ms  layout
+    0.1 %     0.002 ms  paint
+    0.0 %     0.001 ms  frame start
+   99.9 %     3.447 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+   37.2 %  Dart  _StringBase._substringMatches
+   23.6 %  Dart  _StringBase.indexOf
+   22.0 %  Dart  _OneByteString.toLowerCase
+    9.1 %  Dart  __Map&_LinkedHashBase&MapMixin&_HashBase&_OperatorEqualsAndHashCode&_LinkedHashMapMixin._getValueOrData
+    1.5 %  Dart  SearchInPagePlugin._computeMatchesForDelegate
+    1.4 %  Dart  Object.hashCode
+    1.0 %  Dart  SearchInPagePlugin._rescanAllDelegates
+    0.8 %  Dart  _CompactIterator.moveNext
+    0.7 %  Dart  _OneByteString.indexOf
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+     99.6 %  SearchInPagePlugin._rescanAllDelegates
+     99.6 %  SearchInPagePlugin.query=
+     86.5 %  SearchInPagePlugin._computeMatchesForDelegate
+      0.6 %  TextDelegate.text
+  Text in the framework (Dart)
+  Text in the engine (native)

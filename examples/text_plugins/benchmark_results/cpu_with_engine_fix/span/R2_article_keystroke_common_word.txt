@@ -1,0 +1,88 @@
+CPU profile of the loop "R2 article keystroke common word"
+3867 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+110 rounds in the loop, 68.2202 ms a round
+
+Dart side and engine side. Every sample is in one line.
+    7.8 %     5.292 ms  DART SIDE
+   92.2 %    62.928 ms  ENGINE SIDE
+      1.4 %     0.953 ms  Dart: the plugin
+      2.4 %     1.605 ms  Dart: text plugin machinery of the framework
+      2.0 %     1.341 ms  Dart: the rest of the framework
+      2.0 %     1.394 ms  Dart VM: allocation, GC, stubs
+      8.9 %     6.069 ms  Engine: building a paragraph (ParagraphBuilder)
+     64.0 %    43.681 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+     13.6 %     9.262 ms  Engine: drawing the text (ui.Paragraph.paint)
+      1.4 %     0.953 ms  Engine: paragraph queries (boxes of a range and others)
+      4.3 %     2.964 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+   77.3 %    52.748 ms  layout
+   15.3 %    10.409 ms  paint
+    2.1 %     1.464 ms  composite
+    3.9 %     2.664 ms  frame start
+    1.4 %     0.935 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+    8.0 %  Native  bool ComputeIndex12or13<((anonymous namespace)::SubtableFormat12or13)0, unsigned short>((anonymous namespace)::ExtGroup ...
+    6.3 %  Native  apply_forward(OT::hb_ot_apply_context_t*, OT::hb_ot_layout_lookup_accelerator_t const&)
+    3.4 %  Native  icu_78::RuleBasedBreakIterator::handleNext()
+    3.2 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    2.7 %  Native  OT::Layout::GPOS_impl::PairSet<OT::Layout::SmallTypes>::apply(OT::hb_ot_apply_context_t*, OT::Layout::GPOS_impl::ValueFo...
+    2.6 %  Native  OT::Layout::Common::Coverage::get_coverage(unsigned int) const
+    2.3 %  Native  OT::Layout::GPOS_impl::PairPosFormat2_4<OT::Layout::SmallTypes>::apply(OT::hb_ot_apply_context_t*, void*) const
+    1.8 %  Native  _xzm_free_tc
+    1.6 %  Native  OT::Layout::GPOS_impl::ValueFormat::apply_value(OT::hb_ot_apply_context_t*, OT::Layout::GPOS_impl::ValueBase const*, OT:...
+    1.3 %  Native  _platform_memmove
+    1.3 %  Native  SkUTF::NextUTF8(char const**, char const*)
+    1.3 %  Native  _xzm_malloc_tc
+    1.1 %  Native  SkUTF::UTF16ToUTF8(char*, int, unsigned short const*, unsigned long)
+    1.1 %  Native  skia::textlayout::TextWrapper::TextStretch::extend(skia::textlayout::Cluster*)
+    1.1 %  Native  OT::Layout::GPOS_impl::PairPosFormat1_3<OT::Layout::SmallTypes>::apply(OT::hb_ot_apply_context_t*, void*) const
+    1.0 %  Native  OT::VarData::_get_delta(unsigned int, int const*, unsigned int, OT::VarRegionList const&, OT::hb_scalar_cache_t*) const
+    1.0 %  Native  skia::textlayout::ParagraphImpl::buildClusterTable()
+    1.0 %  Native  skia::textlayout::TextWrapper::lookAhead(float, skia::textlayout::Cluster*, bool)
+    0.9 %  Native  SkRect::join(SkRect const&)
+    0.9 %  Native  skia::textlayout::Cluster::run() const
+    0.9 %  Native  _hb_ot_shape
+    0.8 %  Native  SkUnicode_icu::extractPositions(char const*, int, SkUnicode::BreakType, char const*, std::__fl::function<void (int, int)...
+    0.8 %  Native  skia::textlayout::Cluster& skia_private::TArray<skia::textlayout::Cluster, true>::emplace_back<skia::textlayout::Paragra...
+    0.8 %  Native  __xzm_xzone_free_to_freelist_chunk
+    0.7 %  Native  SkUnicode_icu::computeCodeUnitFlags(char*, int, bool, skia_private::TArray<SkUnicode::CodeUnitFlags, true>*)
+    0.7 %  Native  _malloc_zone_malloc
+    0.7 %  Native  (anonymous namespace)::SkUnicodeHbScriptRunIterator::consume()
+    0.7 %  Native  _tlv_get_addr
+    0.7 %  Native  u_isspace_78
+    0.7 %  Native  unsigned int TcmapUnicodeTable::MapGlyphs<unsigned short>(unsigned short const*, unsigned short*, unsigned int&) const
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+      3.9 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      2.3 %  TextDelegateSet.decorate
+      2.1 %  decorateTextSpan
+      1.3 %  SearchInPagePlugin._rescanAllDelegates
+      1.3 %  SearchInPagePlugin.query=
+      1.2 %  _Decorator._Decorator
+      1.0 %  SearchInPagePlugin._computeMatchesForDelegate
+      0.9 %  _Decorator.run
+      0.9 %  _Decorator._visit
+      0.5 %  _Decorator._sweep
+  Text in the framework (Dart)
+     77.3 %  RenderFlex.performLayout
+     77.2 %  RenderParagraph.performLayout
+     77.0 %  TextPainter.layout
+     14.4 %  RenderParagraph.paint
+     13.6 %  TextPainter.paint
+     12.8 %  TextPainter._createParagraph
+      8.0 %  TextSpan.build
+      1.6 %  RenderParagraph._setPainterText
+  Text in the engine (native)
+     64.0 %  skia::textlayout::ParagraphImpl::layout(float)
+     42.8 %  skia::textlayout::ParagraphImpl::shapeTextIntoEndlessLine()
+     40.1 %  skia::textlayout::OneLineShaper::shape()
+     33.6 %  hb_shape_full
+     14.9 %  skia::textlayout::ParagraphImpl::computeCodeUnitProperties()
+     13.6 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+     13.5 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)
+      4.1 %  skia::textlayout::ParagraphImpl::breakShapedTextIntoLines(float)
+      3.6 %  flutter::ParagraphBuilder::Create(_Dart_Handle*, _Dart_Handle*, _Dart_Handle*, std::__fl::basic_string<char, s...
+      2.5 %  skia::textlayout::ParagraphImpl::buildClusterTable()
