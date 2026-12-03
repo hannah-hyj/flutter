@@ -530,15 +530,17 @@ The count of paragraphs does not change: a text has one `ui.Paragraph` with or w
 
 ### 7.2 Measurements
 
+> **The span numbers of Sections 7.2 and 7.3 are from before the engine fix** of Section 7.4. The fix will land, so the comparison that counts is the painter against spans with the fix. The RFC has the current numbers.
+
 Profile mode, macOS, Apple M1 Pro, one run each. Milliseconds for one change and the frames it causes. The report has every case, with a CPU profile for each.
 
-| Case | Painter | Span |
+| Case | Painter | Span, before the engine fix |
 | :--- | --: | --: |
 | A lazy list, about 30 texts on screen, the query changes | 0.065 | 0.29 |
 | The same, next match | 0.094 | 0.12 |
 | The same, scrolling with a search active | 0.23 | 0.23 |
 | 100 short texts get new highlights at once | 1.4 | 6.9 |
-| 300 paragraphs of 500 characters get new highlights at once | 8.3 | 69 |
+| Unrealistic (more than the 128 paragraphs that the cache of the engine holds): 300 paragraphs of 500 characters get new highlights at once | 8.3 | 69 |
 | One text of 2,000 words, the highlight moves | 0.27 | 5.0 |
 | 40 texts, a highlight that changes color every frame | 0.26 | 1.0 |
 | Typing in a field of 1,800 characters with 40 matches | 0.70 | 0.79 |
@@ -547,7 +549,7 @@ A text that gets a new highlight costs about 230 µs for a paragraph of 500 char
 
 ### 7.3 Where the time goes
 
-In the case of 300 paragraphs, 64 of the 69 ms are in the engine: 44 ms in `Paragraph.layout`, which shapes the text again, about 6 ms to build the paragraphs, and about 10 ms to draw them for the first time. The merge is under one percent.
+In the case of 300 paragraphs (unrealistic, and before the engine fix), 64 of the 69 ms are in the engine: 44 ms in `Paragraph.layout`, which shapes the text again, about 6 ms to build the paragraphs, and about 10 ms to draw them for the first time. The merge is under one percent.
 
 ### 7.4 Two ways to lower the cost
 
@@ -558,7 +560,7 @@ In the case of 300 paragraphs, 64 of the 69 ms are in the engine: 44 ms in `Para
 
 A lazy list only has what is on screen, so it stays far below a frame. The expensive case needs many mounted texts whose highlights change in the same frame. Two things get there: a page that is a `Column` in a scroll view, and a search plugin that asks for offscreen content. And the query has to match most of the page, as the first one or two letters do.
 
-The search plugin can spread the work over frames (`decorationsPerFrame`): for the 300 paragraphs, at most 50 texts a frame gives a longest frame of 12 ms, and all highlights are there after 7 frames.
+The search plugin can spread the work over frames (`decorationsPerFrame`): for the 300 paragraphs (an unrealistic size, before the engine fix), at most 50 texts a frame gives a longest frame of 12 ms, and all highlights are there after 7 frames.
 
 ---
 
