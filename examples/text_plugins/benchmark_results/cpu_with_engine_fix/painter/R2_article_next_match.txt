@@ -1,0 +1,77 @@
+CPU profile of the loop "R2 article next match"
+3423 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+40440 rounds in the loop, 0.1698 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   58.0 %     0.099 ms  DART SIDE
+   42.0 %     0.071 ms  ENGINE SIDE
+      2.9 %     0.005 ms  Dart: the plugin
+      0.4 %     0.001 ms  Dart: text plugin machinery of the framework
+     30.4 %     0.052 ms  Dart: the rest of the framework
+     24.4 %     0.041 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+      4.6 %     0.008 ms  Engine: drawing the text (ui.Paragraph.paint)
+      3.5 %     0.006 ms  Engine: paragraph queries (boxes of a range and others)
+     33.9 %     0.058 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+    7.5 %     0.013 ms  layout
+   24.4 %     0.041 ms  paint
+   29.4 %     0.050 ms  composite
+    6.3 %     0.011 ms  frame start
+   32.3 %     0.055 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+    5.4 %  Native  _tlv_get_addr
+    3.8 %  Native  _xzm_free_tc
+    2.9 %  Dart  ContainerLayer.updateSubtreeNeedsAddToScene
+    2.7 %  Native  _xzm_malloc_tc
+    2.6 %  Native  dart::Utf8::Length(dart::String const&)
+    2.2 %  Native  mach_continuous_time
+    2.0 %  Dart  _Array.[]
+    1.7 %  Stub  [Stub] AllocateObjectParameterized
+    1.6 %  Native  dart::StackResource::~StackResource()
+    1.5 %  Native  _free
+    1.4 %  Native  dart::StackResource::Init(dart::ThreadState*)
+    1.4 %  Stub  [Stub] AllocateObject
+    1.4 %  Dart  ContainerLayer.findAnnotations
+    1.3 %  Native  dart::VMHandles::AllocateHandle(dart::Zone*)
+    1.3 %  Native  Dart_GetNativeInstanceField
+    1.3 %  Dart  Layer.updateSubtreeNeedsAddToScene
+    1.3 %  Native  _malloc_zone_malloc
+    1.2 %  Native  dart::BootstrapNatives::DN_Timeline_reportTaskEvent(dart::Thread*, dart::Zone*, dart::NativeArguments*)
+    1.2 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    1.1 %  Native  dart::Utf8::Encode(dart::String const&, char*, long)
+    1.1 %  Native  pthread_mutex_lock
+    1.0 %  Native  dart::Instance::CheckedHandle(dart::Zone*, dart::ObjectPtr)
+    1.0 %  Native  dart::Utf8::Length(int)
+    0.9 %  Native  flutter::ClipShapeLayer<impeller::TRect<float>>::~ClipShapeLayer()
+    0.9 %  Native  operator new[](unsigned long, std::align_val_t)
+    0.9 %  Native  dart::Zone::Reset()
+    0.8 %  Native  Dart_IsError
+    0.8 %  Native  dart::ThreadStackResource::~ThreadStackResource()
+    0.8 %  Native  flutter::ContainerLayer::Add(std::__fl::shared_ptr<flutter::Layer>)
+    0.8 %  Dart  OffsetLayer.findAnnotations
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+      7.7 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      7.7 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      7.6 %  TextDelegate._paint
+      6.7 %  _SearchBackgroundPainter.paint
+      5.1 %  TextDelegate._getBoxesForSelection
+      4.3 %  TextLayout.getBoxesForSelection
+      2.0 %  SearchInPagePlugin.nextMatch
+      1.9 %  SearchInPagePlugin._setActiveMatchIndex
+      1.6 %  SearchInPagePlugin.scrollToActiveMatch
+      1.6 %  TextDelegate.ensureVisible
+  Text in the framework (Dart)
+     13.3 %  RenderParagraph.paint
+      4.6 %  TextPainter.paint
+      4.1 %  TextPainter.getBoxesForSelection
+  Text in the engine (native)
+      4.6 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+      4.6 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)
+      3.4 %  flutter::Paragraph::getRectsForRange(unsigned int, unsigned int, unsigned int, unsigned int)
+      2.3 %  skia::textlayout::ParagraphImpl::getRectsForRange(unsigned int, unsigned int, skia::textlayout::RectHeightStyl...

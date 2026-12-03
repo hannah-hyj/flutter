@@ -12,14 +12,15 @@
 > This report was written as a comparison before that decision, and it keeps the case for the painter in full ([Sections 2.3](#23-painter-pros) and [2.4](#24-painter-cons)).
 
 > [!NOTE]
-> **The span prototype changed after the measurements.** On 2026-12-03 it was brought in line with the design: plugins are ordered as they are installed (`paintOrder` is gone), document order is two static helpers on `TextPlugin`, the render object builds the span by default, the merge lost its quadratic step, and `Icon` opts out. The numbers, the listings and the line counts in this report are from before that.
+> **The span prototype changed after the measurements.** On 2026-12-03 it was brought in line with the design: plugins are ordered as they are installed (`paintOrder` is gone), document order is two static helpers on `TextPlugin`, the render object builds the span by default, the merge lost its quadratic step, and `Icon` opts out. The numbers, the listings and the line counts in this report are from before that, except Section 4.0, which was measured after it.
 >
 > **The painter column is the painter prototype as it was measured**, at `0d2e3bd20d2`. After a later review the painter API changed: a plugin now returns its painters from `buildBackgroundPainter` and `buildForegroundPainter` instead of setting them on the delegate, `paintOrder` is gone, and the lifecycle callbacks run at the end of the layout of the text instead of in a new phase of the frame. Where that changes an argument, the text says so. The benchmark was not run again on the new painter API. The change is in when and how a painter is handed over, not in what a repaint costs, so I expect the painter numbers to hold, but that is not measured.
 
 > [!IMPORTANT]
 > **How to read the numbers.**
 >
-> - **The engine fix will land, so the comparison that counts is the painter against spans with the fix.** Only [Section 4.10](#410-measured-with-the-engine-fix) has numbers with the fix. Every other span number in this report is from **before the engine fix**, and its table or section says so. All cases are being measured again with the fix.
+> - **The comparison of the two designs is [Section 4.0](#40-the-comparison-the-painter-against-spans-with-the-engine-fix): the painter against spans with the engine fix**, both measured on the same build of the engine on 2026-12-03. The engine fix will land, so this is the comparison that counts.
+> - **Every other span number in Section 4 is from before the engine fix**, and its table or section says so. Those sections are the history of how the cost was found and what it was.
 > - **A case in which more than 128 texts change in one frame is marked "unrealistic".** 128 is what the paragraph cache of the engine holds. This design is for fewer texts than that changing together. Those cases are kept as stress data and are not part of the comparison.
 
 ---
@@ -57,19 +58,21 @@ Both approaches work. Neither is wrong. They differ in what they are good at, an
 | Can it change the text itself (color of the glyphs, weight, size, hide characters) | No | Yes |
 | Does it touch the app's text | Never | Yes, it splits the app's spans |
 | Cost when a decoration changes | A repaint of the text | A new paragraph and a layout of the text |
-| At the size of a screen (4 to 40 texts change), before the engine fix | 0.06 to 0.26 ms | 0.12 to 1.0 ms |
-| 100 paragraphs of 500 characters change at once | not measured | 24 ms before the engine fix, 9 ms with it |
-| Unrealistic: 300 to 1,000 texts change at once, before the engine fix | 8 to 23 ms | 69 to 82 ms |
-| Where the extra time is | | On the engine side: `ui.Paragraph.layout`, building the paragraph, drawing it |
+| At the size of a screen (4 to 40 texts change), with the engine fix | 0.08 to 0.25 ms | 0.19 to 0.95 ms |
+| 100 paragraphs of 500 characters change at once, with the engine fix | 2.9 ms | 8.7 ms |
+| Span against painter, with the engine fix | | 1.5 to 3.8 times where highlights change. The same for scrolling, typing and next match |
+| Where the extra time is, with the engine fix | | On the engine side: drawing a paragraph for the first time, building it, breaking its lines |
 | Tap, cursor, link semantics on a range | Needs new machinery (stage 2) | Free in static text, impossible in an editable field |
 | Widgets on a range | Needs a host (stage 3) | Inline chips and anchors in static text; a host for the rest |
 
 The short version of the trade:
 
 - **The span approach is the smaller idea with the larger reach.** A plugin author learns one data class. The same mechanism restyles glyphs, makes a range tappable and puts a chip in the line. It reuses what the framework already does for the composing underline and for spell check.
-- **The painter is the safer and cheaper mechanism for decoration.** It cannot break the app's text, it draws any shape, and it costs 3 to 18 times less for a new highlight, and 1.3 to 4 times less for a change of color only. It does nothing beyond decoration, so stages 2 and 3 are separate designs.
+- **The painter is the safer and cheaper mechanism for decoration.** It cannot break the app's text, it draws any shape, and with the engine fix it costs 1.5 to 3.6 times less for a new highlight and 3.2 to 3.8 times less for a change of color only (before the fix: 3 to 18 times less for a new highlight). It does nothing beyond decoration, so stages 2 and 3 are separate designs.
 
-A text that gets a new highlight costs about 230 µs with a span and about 25 µs with a painter, for a paragraph of 500 characters. At the size of what is on a screen, the cost difference is real in ratio and small in milliseconds. It becomes a dropped frame when a few hundred texts change in the same frame. For find-in-page that happens in one situation: the whole page is mounted (the page is not lazy, or the search turned on eager loading of offscreen text) *and* the query is common, as it is after the first one or two typed letters. About 70 such paragraphs fill a 60 Hz frame. Two things lower the cost of the span approach, and neither is in Flutter today: a fix of the paragraph cache of SkParagraph ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), in review as [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696); **measured with a local build: 100 paragraphs go from 24 ms to 9 ms, and 300 paragraphs do not improve, because the cache holds 128**, [Section 4.10](#410-measured-with-the-engine-fix)), and the framework painting background highlights itself (tried: 69 ms become 11 ms, [Section 4.9](#49-experiment-the-framework-paints-the-highlight)). [Section 4.6](#46-when-does-it-matter) has the cost per text, how likely a dropped frame is in each situation, and one measured way to soften it.
+With the engine fix, a paragraph of 500 characters that gets a new highlight costs about 87 µs with a span and about 29 µs with a painter. 100 such paragraphs that change in one frame cost 8.7 ms against 2.9 ms. Both fit in a 60 Hz frame, and by this cost 128 paragraphs, which is what the cache of the engine holds, would take about 11 ms. At the size of what is on a screen the difference is a tenth of a millisecond ([Section 4.0](#40-the-comparison-the-painter-against-spans-with-the-engine-fix)).
+
+Before the fix the same paragraph cost about 230 µs, and about 70 paragraphs filled a frame. That was the missed cache hit of SkParagraph, [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244). Its fix is in review as [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696) and has not landed. The numbers with the fix are from a backport of it on a local build of the engine.
 
 ---
 
@@ -315,9 +318,9 @@ Every item points at a test, a measurement or an image.
 
 | # | Con | Evidence |
 | :-- | :-- | :-- |
-| S-1 | **Every change costs a new `ui.Paragraph` for that text**, and a change of ranges also a layout of its render object. *The numbers are from before the engine fix:* 3 to 18 times the cost of a repaint for a new highlight, and the cost grows with the length of the text. About 70 µs for a sentence, 230 µs for a paragraph of 500 characters, 2.4 ms for 8,000 characters. Almost all of it is engine time, and the largest part is a missed cache hit in SkParagraph that is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244) (a fix is in review. With it a new highlight costs about 90 µs for a paragraph, as long as no more than 128 texts change, [Section 4.10](#410-measured-with-the-engine-fix)). A change of color only is cheaper, about 25 µs for a sentence, because the engine finds the shaping in its cache | [Section 4](#4-performance) |
-| S-2 | **A frame is dropped when a few hundred texts change together.** *Unrealistic sizes, and before the engine fix:* 300 paragraphs of 500 characters: 68 to 75 ms, whether they hold 300 matches or 2,400. 1,000 short paragraphs: 82 ms. One paragraph of 24,000 characters with 1,000 matches: 17 ms, also for "next match". Budget: 16.6 ms | [Section 4.1](#41-every-case-time-dart-side-engine-side) |
-| S-3 | **An animated highlight builds the paragraph again on every frame.** The render object only repaints, but `TextPainter.paint` creates a new `ui.Paragraph` and lays it out first, because there is no way to change the paint of an existing one. The engine's cache saves the shaping, not the rest. 40 texts: 1.0 ms a frame against 0.26 | [Sections 4.2](#42-the-cases-in-which-the-span-approach-is-slower-where-the-engine-time-goes) and [4.3](#43-the-frame-phases) |
+| S-1 | **Every change costs a new `ui.Paragraph` for that text**, and a change of ranges also a layout of its render object. With the engine fix that is 1.5 to 3.6 times the cost of a repaint for a new highlight: about 35 µs for a sentence and 87 µs for a paragraph of 500 characters. *Before the engine fix:* 3 to 18 times the cost of a repaint for a new highlight, and the cost grows with the length of the text. About 70 µs for a sentence, 230 µs for a paragraph of 500 characters, 2.4 ms for 8,000 characters. Almost all of it is engine time, and the largest part is a missed cache hit in SkParagraph that is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244) (a fix is in review. With it a new highlight costs about 90 µs for a paragraph, as long as no more than 128 texts change, [Section 4.10](#410-measured-with-the-engine-fix)). A change of color only is cheaper, about 25 µs for a sentence, because the engine finds the shaping in its cache | [Section 4](#4-performance) |
+| S-2 | **A frame is dropped when a few hundred texts change together.** With the engine fix, 100 paragraphs that change together cost 8.7 ms and no realistic case misses a frame ([Section 4.0](#40-the-comparison-the-painter-against-spans-with-the-engine-fix)). *Unrealistic sizes, and before the engine fix:* 300 paragraphs of 500 characters: 68 to 75 ms, whether they hold 300 matches or 2,400. 1,000 short paragraphs: 82 ms. One paragraph of 24,000 characters with 1,000 matches: 17 ms, also for "next match". Budget: 16.6 ms | [Section 4.1](#41-every-case-time-dart-side-engine-side) |
+| S-3 | **An animated highlight builds the paragraph again on every frame.** The render object only repaints, but `TextPainter.paint` creates a new `ui.Paragraph` and lays it out first, because there is no way to change the paint of an existing one. The engine's cache saves the shaping, not the rest. 40 texts: 0.95 ms a frame against 0.25, and the engine fix does not change this | [Sections 4.2](#42-the-cases-in-which-the-span-approach-is-slower-where-the-engine-time-goes) and [4.3](#43-the-frame-phases) |
 | S-4 | **Shapes are limited to what a style can say.** Flat boxes of the run height. No padding, no rounded fill, no box around a paragraph. A rounded *border* is possible with a stroked `Paint` | Images 2 and 3 |
 | S-5 | **It rewrites the app's span tree, and that has traps.** Recognizers, cursors and hover callbacks are not inherited and have to be copied to every piece. A span with a semantics label cannot be split. A list of children can be a `List<TextSpan>`. The merge handles these, and each was a bug before it did | [Section 5](#5-what-a-span-split-does-to-the-text) |
 | S-6 | **A subclass of `TextSpan` is lost in the pieces.** An app that finds its spans by type, or overrides a method, loses that for decorated text | `a subclass of TextSpan is not kept` |
@@ -398,7 +401,96 @@ Neither picture is "right". The painter's shapes are what a designer would ask f
 
 ## 4. Performance
 
-> **Sections 4.1 to 4.9 are before the engine fix. Section 4.10 is with it.** The span columns of Sections 4.1 to 4.9 were measured on the engine of Flutter as it was, with the missed cache hit of [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244). They explain where the cost was and how the bug was found. They are not the comparison of the two designs: that is the painter against spans with the fix.
+> **Section 4.0 is the comparison: the painter against spans with the engine fix. Sections 4.1 to 4.9 are before the engine fix.** The span columns of Sections 4.1 to 4.9 were measured on the engine of Flutter as it was, with the missed cache hit of [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244). They explain where the cost was and how the bug was found. They are not the comparison of the two designs.
+
+### 4.0 The comparison: the painter against spans with the engine fix
+
+**How it was measured.** On 2026-12-03, one run of the whole benchmark for each prototype, both on the same local profile build of the engine (`host_profile_arm64`) with a backport of [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696). The painter needs no fix, but it was run on the same build so that the two columns are comparable: a local build is slower than the engine that Flutter ships, by 10 to 40 % in earlier runs. The span prototype is the branch as it is now, with the render object building the span. The painter prototype is the commit this branch was cut from. The profiles are in [cpu_with_engine_fix](./examples/text_plugins/benchmark_results/cpu_with_engine_fix/). Each case has about 3,800 samples.
+
+Milliseconds for one round. "D" is the Dart side, "E" the engine side.
+
+| Case | Painter | D | E | Span, with the engine fix | D | E | Span / painter |
+| :-- | --: | --: | --: | --: | --: | --: | --: |
+| **Lazy list of 10,000 items (about 30 on screen)** | | | | | | | |
+| Search query changes by one letter, 4 matches on screen, new highlights | 0.079 | 0.050 | 0.028 | 0.189 | 0.070 | 0.120 | 2.4 |
+| Search query changes by one letter, highlights that were shown before | 0.077 | 0.048 | 0.029 | 0.179 | 0.064 | 0.114 | 2.3 |
+| Next match | 0.112 | 0.071 | 0.041 | 0.131 | 0.062 | 0.069 | 1.2 |
+| Scroll 120 px with a search active | 0.272 | 0.099 | 0.172 | 0.230 | 0.077 | 0.153 | 0.8 |
+| **Article: 100 paragraphs of 500 characters, all mounted** | | | | | | | |
+| Search query changes by one letter, common word: all 100 texts change | 2.86 | 0.915 | 1.94 | 8.65 | 1.47 | 7.19 | 3.0 |
+| Next match | 0.146 | 0.082 | 0.064 | 0.185 | 0.067 | 0.118 | 1.3 |
+| **Article: 300 paragraphs of 500 characters, all mounted, few change** | | | | | | | |
+| Search query changes by one letter, rare word: 15 texts change, new highlights | 0.862 | 0.685 | 0.177 | 1.41 | 0.760 | 0.645 | 1.6 |
+| Search query changes by one letter, rare word, highlights shown before | 0.858 | 0.667 | 0.191 | 1.32 | 0.621 | 0.702 | 1.5 |
+| Next match | 0.170 | 0.099 | 0.071 | 0.226 | 0.087 | 0.139 | 1.3 |
+| **One paragraph of 24,000 characters with 1,000 matches** | | | | | | | |
+| Search query changes by one letter | 1.69 | 0.444 | 1.25 | 5.77 | 1.17 | 4.60 | 3.4 |
+| Next match | 1.64 | 0.421 | 1.22 | 5.94 | 1.24 | 4.71 | 3.6 |
+| **One text, the highlighted word moves** | | | | | | | |
+| 10 words | 0.022 | 0.010 | 0.012 | 0.043 | 0.012 | 0.030 | 1.9 |
+| 50 words | 0.025 | 0.011 | 0.015 | 0.056 | 0.013 | 0.043 | 2.2 |
+| 200 words | 0.041 | 0.011 | 0.030 | 0.117 | 0.014 | 0.102 | 2.9 |
+| 1,000 words | 0.135 | 0.016 | 0.120 | 0.462 | 0.020 | 0.441 | 3.4 |
+| 2,000 words (about 17,000 characters) | 0.242 | 0.016 | 0.226 | 0.879 | 0.025 | 0.854 | 3.6 |
+| **Animated highlight: only the color changes, every frame** | | | | | | | |
+| 10 texts | 0.080 | 0.030 | 0.049 | 0.255 | 0.050 | 0.204 | 3.2 |
+| 40 texts | 0.249 | 0.079 | 0.171 | 0.951 | 0.158 | 0.793 | 3.8 |
+| **Other** | | | | | | | |
+| Selection drag across 40 paragraphs, one pointer move | 0.062 | 0.036 | 0.027 | 0.086 | 0.040 | 0.046 | 1.4 |
+| Typing in a field of 1,800 characters with 40 matches | 0.683 | 0.066 | 0.617 | 0.742 | 0.082 | 0.660 | 1.1 |
+| **1,000 short paragraphs, all mounted, 10 % match** | | | | | | | |
+| Search query changes by one letter: 100 texts change | 1.41 | 0.859 | 0.547 | 3.44 | 1.19 | 2.26 | 2.4 |
+| Next match | 0.229 | 0.130 | 0.100 | 0.261 | 0.131 | 0.130 | 1.1 |
+| Search query change that matches nothing | 0.379 | 0.371 | 0.008 | 0.336 | 0.332 | 0.003 | 0.9 |
+| Every paragraph widget is rebuilt, plugin does nothing | 1.59 | 1.57 | 0.014 | 1.57 | 1.56 | 0.008 | 1.0 |
+| The first plugin is added to a scope, or removed | 3.72 | 1.68 | 2.04 | 1.69 | 1.68 | 0.009 | 0.5 |
+
+What the table says:
+
+- **Where highlights change, spans cost 1.5 to 3.8 times the painter.** Before the fix it was 3 to 18 times.
+- **Where little changes, or the text is laid out anyway, the two are level**: scrolling, typing, the next match, a query that matches nothing, a rebuild. Adding the first plugin to a scope is cheaper with spans.
+- **Nothing in this table misses a frame.** The largest span number is 8.7 ms, for 100 paragraphs of 500 characters that all change in one frame. That is 87 µs a paragraph, against 29 µs for the painter. By that cost, the 128 paragraphs that the cache of the engine holds would take about 11 ms, which is extrapolated and not measured.
+- **A long text is no longer a problem.** The highlight that moves in a text of 2,000 words costs 0.88 ms. Before the fix it was 4.95 ms.
+- **A highlight that the engine has seen costs the same as a new one** (the two first rows of the lazy list and of the article). Before the fix a new one cost twice as much. This is the fix at work: a highlight on another word is now found in the cache.
+- **A change of color only is the largest ratio now, 3.2 to 3.8.** The fix does not touch it: the paragraph is built again for every frame of the animation.
+
+**Where the time goes now.** Milliseconds for one round, by the kind of work.
+
+| | Plugin (Dart) | Text plugin machinery (Dart) | Framework and VM (Dart) | Build paragraph | `Paragraph.layout` | Draw text | Range queries | Other engine |
+| :-- | --: | --: | --: | --: | --: | --: | --: | --: |
+| 100 paragraphs change, painter | 0.503 | 0.066 | 0.346 | 0.000 | 0.000 | 0.665 | 0.611 | 0.664 |
+| 100 paragraphs change, span with the fix | 0.283 | 0.528 | 0.655 | 1.77 | 1.35 | 2.86 | 0.211 | 0.996 |
+| 15 of 300 paragraphs change, painter | 0.609 | 0.004 | 0.072 | 0.000 | 0.000 | 0.099 | 0.011 | 0.067 |
+| 15 of 300 paragraphs change, span with the fix | 0.625 | 0.021 | 0.115 | 0.168 | 0.163 | 0.221 | 0.013 | 0.080 |
+| Lazy list query change, painter | 0.028 | 0.002 | 0.021 | 0.000 | 0.000 | 0.006 | 0.003 | 0.020 |
+| Lazy list query change, span with the fix | 0.027 | 0.007 | 0.036 | 0.050 | 0.019 | 0.022 | 0.003 | 0.025 |
+| Moving word, 2,000 words, painter | 0.001 | 0.000 | 0.015 | 0.000 | 0.000 | 0.198 | 0.004 | 0.024 |
+| Moving word, 2,000 words, span with the fix | 0.000 | 0.012 | 0.013 | 0.087 | 0.318 | 0.413 | 0.002 | 0.034 |
+| Animated highlight, 40 texts, painter | 0.016 | 0.007 | 0.055 | 0.000 | 0.000 | 0.056 | 0.017 | 0.097 |
+| Animated highlight, 40 texts, span with the fix | 0.005 | 0.045 | 0.109 | 0.349 | 0.125 | 0.176 | 0.015 | 0.129 |
+| 100 short texts change, painter | 0.611 | 0.034 | 0.213 | 0.000 | 0.000 | 0.161 | 0.076 | 0.310 |
+| 100 short texts change, span with the fix | 0.546 | 0.111 | 0.528 | 0.886 | 0.375 | 0.492 | 0.086 | 0.419 |
+
+- `Paragraph.layout` is no longer the largest part. In the case of 100 paragraphs it is 1.35 of 8.65 ms. What it still does is break the lines again.
+- The largest part is now **drawing a paragraph that was just created** (2.86 ms), and the second is **building it** (1.77 ms). Both follow from the fact that a paragraph is immutable: a change of a decoration is a new paragraph. A way to change the paint of an existing paragraph would remove them ([Section 4.5](#45-what-each-part-of-the-cost-would-take-to-remove)).
+- The painter never builds or lays out a paragraph. Its engine time is drawing the same glyphs again and asking for the boxes of the matches.
+
+**Unrealistic cases, as stress data.** More texts change in one frame than the cache of the engine holds, so the fix does not help and every paragraph is shaped again. They are not part of the comparison.
+
+| Case | Painter | D | E | Span, with the engine fix | D | E | Span / painter |
+| :-- | --: | --: | --: | --: | --: | --: | --: |
+| Article of 300 paragraphs, common word: all 300 texts change | 9.01 | 2.84 | 6.17 | 68.2 | 5.29 | 62.9 | 7.6 |
+| 300 matches in 300 paragraphs: 300 texts change | 6.00 | 1.85 | 4.15 | 60.1 | 3.07 | 57.0 | 10.0 |
+| 1,000 matches in 300 paragraphs: 300 texts change | 7.35 | 2.15 | 5.20 | 66.8 | 3.19 | 63.6 | 9.1 |
+| 10,000 short paragraphs: 1,000 texts change | 24.4 | 16.8 | 7.61 | 85.1 | 20.7 | 64.4 | 3.5 |
+
+**What to keep in mind.**
+
+- One run for each number. Repeated runs differ by up to 25 %.
+- The fix is a hand backport of a change that is in review. The change that lands may differ.
+- The moving-word texts of the benchmark were changed for this run, so that the five sizes do not begin with the same characters. The cache of the engine does not store a text that begins or ends like the one it stored last, and with the old texts only the first size was found in the cache. A page whose texts begin alike for 40 characters would see the same.
+- The painter is the painter API before its review. The benchmark does not run on the current painter branch with this engine build.
+- macOS, one machine. No low-end device, no mobile, no web. The raster thread is not measured.
 
 Profile mode, macOS, Apple M1 Pro. The same benchmark runs on both branches. Each case runs in a loop for 7.5 seconds while the CPU profiler of the Dart VM samples the UI thread for 5 of them, about 3,800 samples a case. The profiler names Dart functions and the native functions of the engine.
 
@@ -745,6 +837,8 @@ What it does not show:
 
 ### 4.10 Measured with the engine fix
 
+> This section is the first measurement with the fix, of 2026-12-01: a few cases, spans only, with and without the fix on the same local build. It shows what the fix alone changes. [Section 4.0](#40-the-comparison-the-painter-against-spans-with-the-engine-fix) is the later and complete run, with the painter on the same build.
+
 The fix of [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244) is in review as [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696) ("Merge paint-only blocks in cache key"). On 2026-12-01 it was measured with a local build of the engine.
 
 **What was built.** Two profile builds of the engine of this branch (`host_profile_arm64`, Skia at the revision this branch pins), one as it is and one with the fix. The fix did not apply to this revision of Skia: nine other changes to the same file are in between. So its logic was **backported by hand** (23 lines added and 7 removed in `ParagraphCache.cpp`, without the unit test of the change). The patch is in [cpu_skia_fix](./examples/text_plugins/benchmark_results/cpu_skia_fix/). What was measured is therefore the idea of the fix on an older Skia, not the change as it will land.
@@ -1023,7 +1117,7 @@ Why:
 
 1. **The API is cleaner. This is the main reason.** A plugin author learns one data class (S+1). The painter design needs a painter class, a layout object that is only valid during paint, and then two more designs for interaction and for widgets (P-1, P-3, P-4). With spans the same data class restyles a range, makes it tappable, gives it a label and puts a widget in the line (S+2 to S+7).
 2. **`TextSpan` itself gets better.** What a plugin needs from spans, any app that restyles a range of text needs too. Two cases so far: `RenderParagraph` no longer drops the selection when a span is split and no character changed (S-13), and the missed cache hit in SkParagraph ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244)) costs every app that changes the style of a range. Work on the painter design would have improved only plugins.
-3. **Performance is no longer a reason against it, up to a limit.** With the engine fix, 100 paragraphs that get a new highlight in one frame cost 9 ms instead of 24 ms ([Section 4.10](#410-measured-with-the-engine-fix)). The limit is the size of the engine's cache, 128 paragraphs: 300 paragraphs in one frame are not faster with the fix.
+3. **Performance is no longer a reason against it.** With the engine fix, spans cost 1.5 to 3.8 times the painter where highlights change, and no realistic case misses a frame: 100 paragraphs that get a new highlight in one frame cost 8.7 ms, against 2.9 ms for the painter ([Section 4.0](#40-the-comparison-the-painter-against-spans-with-the-engine-fix)). The design is for up to 128 texts that change in one frame, which is what the cache of the engine holds.
 
 What is given up, and what is planned for it:
 
@@ -1079,7 +1173,8 @@ Not done, against the plan:
 
 Where it can be wrong:
 
-- **Every number outside of Section 4.10 was measured before the engine fix.** A fix for the missed cache hit ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244)) is in review. Section 4.10 measures a hand backport of it on a local build, for some cases, once. When the fix reaches Flutter, the numbers for a new highlight in the other sections will be too high for pages on which no more than 128 texts change together.
+- **Every span number of Sections 4.1 to 4.9 was measured before the engine fix.** Section 4.0 has the comparison with the fix. Earlier text of this item: A fix for the missed cache hit ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244)) is in review. Section 4.10 measures a hand backport of it on a local build, for some cases, once. When the fix reaches Flutter, the numbers for a new highlight in the other sections will be too high for pages on which no more than 128 texts change together.
+- **The fix that was measured is a hand backport.** The Skia change is in review. Section 4.0 uses a backport of its patchset 3 onto the Skia revision that this branch pins.
 - **The painter numbers are from the painter API before its review.** The API changed afterwards (see the note at the top), and the benchmark was not run again on it.
 - **The cases by number of matches (Section 4.8) were run for the painter and Option A only**, once each. The quadratic step of the merge that they found was fixed on this branch on 2026-12-03, after the measurements, and the fix was not benchmarked. So the numbers for one paragraph with 1,000 matches are about a third too high for the span approach.
 - **One run per number**, with the variance stated in [Section 4](#4-performance). No low-end device, no web, no mobile.

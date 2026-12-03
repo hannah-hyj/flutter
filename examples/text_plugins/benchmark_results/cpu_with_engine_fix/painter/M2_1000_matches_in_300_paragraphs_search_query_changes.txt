@@ -1,0 +1,79 @@
+CPU profile of the loop "M2 1000 matches in 300 paragraphs, search query changes"
+3583 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+1020 rounds in the loop, 7.3485 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   29.2 %     2.145 ms  DART SIDE
+   70.8 %     5.203 ms  ENGINE SIDE
+     16.2 %     1.187 ms  Dart: the plugin
+      3.0 %     0.217 ms  Dart: text plugin machinery of the framework
+      3.3 %     0.240 ms  Dart: the rest of the framework
+      6.8 %     0.500 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+     31.1 %     2.283 ms  Engine: drawing the text (ui.Paragraph.paint)
+     20.2 %     1.487 ms  Engine: paragraph queries (boxes of a range and others)
+     19.5 %     1.434 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+    0.1 %     0.006 ms  layout
+   75.5 %     5.546 ms  paint
+    9.7 %     0.716 ms  composite
+    0.1 %     0.006 ms  frame start
+   14.6 %     1.075 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+    8.2 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    5.6 %  Native  impeller::MakeTextFrameFromTextBlobSkia(sk_sp<SkTextBlob> const&)
+    5.2 %  Dart  _StringBase._substringMatches
+    3.1 %  Native  _xzm_free_tc
+    2.8 %  Native  SkStrike::internalPrepare(SkSpan<unsigned short const>, SkStrike::PathDetail, SkGlyph const**)
+    2.5 %  Native  _tlv_get_addr
+    2.3 %  Native  SkGlyph::setPath(SkArenaAlloc*, SkScalerContext*)
+    2.3 %  Native  SkGlyph::path() const
+    2.3 %  Native  operator delete(void*, unsigned long)
+    2.0 %  Dart  _StringBase.indexOf
+    2.0 %  Native  skia::textlayout::ParagraphImpl::getRectsForRange(unsigned int, unsigned int, skia::textlayout::RectHeightStyle, skia::t...
+    1.9 %  Native  SkString::SkString()
+    1.8 %  Dart  _OneByteString.toLowerCase
+    1.7 %  Native  operator new[](unsigned long, std::align_val_t)
+    1.6 %  Native  SkPaint::SkPaint()
+    1.6 %  Native  _platform_memmove
+    1.5 %  Native  _xzm_malloc_tc
+    1.4 %  Native  __xzm_xzone_free_to_freelist_chunk
+    1.2 %  Native  std::__fl::__function::__func<skia::textlayout::TextLine::getRectsForRange(skia::textlayout::SkRange<unsigned long>, ski...
+    1.2 %  Native  _malloc_zone_malloc
+    1.1 %  Dart  _CompactValuesIterable.iterator
+    1.0 %  Native  dart::StackResource::~StackResource()
+    0.9 %  Dart  _CompactIterator.moveNext
+    0.9 %  Native  skia::textlayout::TextLine::iterateThroughSingleRunByStyles(skia::textlayout::TextLine::TextAdjustment, skia::textlayout...
+    0.9 %  Native  dart::StackResource::Init(dart::ThreadState*)
+    0.8 %  Native  skia::textlayout::TextLine::measureTextInsideOneRun(skia::textlayout::SkRange<unsigned long>, skia::textlayout::Run cons...
+    0.8 %  Native  operator new(unsigned long)
+    0.8 %  Native  std::__fl::vector<impeller::TextRun, std::__fl::allocator<impeller::TextRun>>::__swap_out_circular_buffer(std::__fl::__s...
+    0.8 %  Native  _free
+    0.7 %  Native  dart::HandleScope::HandleScope(dart::ThreadState*)
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+     35.2 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+     30.6 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+     30.3 %  TextDelegate._paint
+     30.0 %  _SearchBackgroundPainter.paint
+     23.4 %  TextLayout.getBoxesForSelection
+     23.4 %  TextDelegate._getBoxesForSelection
+     12.8 %  SearchInPagePlugin.query=
+     12.8 %  SearchInPagePlugin._rescanAllDelegates
+      9.7 %  SearchInPagePlugin._computeMatchesForDelegate
+      1.4 %  TextDelegate.sortInDocumentOrder
+  Text in the framework (Dart)
+     67.7 %  RenderParagraph.paint
+     31.2 %  TextPainter.paint
+     21.1 %  TextPainter.getBoxesForSelection
+      0.9 %  TextPainter.layout
+      0.7 %  InlineSpan.toPlainText
+  Text in the engine (native)
+     31.0 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+     30.9 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)
+     19.6 %  flutter::Paragraph::getRectsForRange(unsigned int, unsigned int, unsigned int, unsigned int)
+     17.7 %  skia::textlayout::ParagraphImpl::getRectsForRange(unsigned int, unsigned int, skia::textlayout::RectHeightStyl...

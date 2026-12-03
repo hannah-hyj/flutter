@@ -530,37 +530,40 @@ The count of paragraphs does not change: a text has one `ui.Paragraph` with or w
 
 ### 7.2 Measurements
 
-> **The span numbers of Sections 7.2 and 7.3 are from before the engine fix** of Section 7.4. The fix will land, so the comparison that counts is the painter against spans with the fix. The RFC has the current numbers.
+The painter against spans **with the engine fix** of Section 7.4. Both were measured on 2026-12-03 on the same local profile build of the engine with a backport of the fix, macOS, Apple M1 Pro, one run each. Milliseconds for one change and the frames it causes. The report has every case in its Section 4.0, with a CPU profile for each.
 
-Profile mode, macOS, Apple M1 Pro, one run each. Milliseconds for one change and the frames it causes. The report has every case, with a CPU profile for each.
+| Case | Painter | Span, with the engine fix | Span / painter |
+| :--- | --: | --: | --: |
+| A lazy list, about 30 texts on screen, the query changes | 0.079 | 0.189 | 2.4 |
+| The same, next match | 0.112 | 0.131 | 1.2 |
+| The same, scrolling with a search active | 0.272 | 0.230 | 0.8 |
+| A page of 300 paragraphs, 15 of them get new highlights | 0.862 | 1.41 | 1.6 |
+| 100 paragraphs of 500 characters get new highlights at once | 2.86 | 8.65 | 3.0 |
+| 100 short texts get new highlights at once | 1.41 | 3.44 | 2.4 |
+| One text of 2,000 words, the highlight moves | 0.242 | 0.879 | 3.6 |
+| One paragraph of 24,000 characters with 1,000 matches, the query changes | 1.69 | 5.77 | 3.4 |
+| 40 texts, a highlight that changes color every frame | 0.249 | 0.951 | 3.8 |
+| A selection drag across 40 paragraphs, one pointer move | 0.062 | 0.086 | 1.4 |
+| Typing in a field of 1,800 characters with 40 matches | 0.683 | 0.742 | 1.1 |
 
-| Case | Painter | Span, before the engine fix |
-| :--- | --: | --: |
-| A lazy list, about 30 texts on screen, the query changes | 0.065 | 0.29 |
-| The same, next match | 0.094 | 0.12 |
-| The same, scrolling with a search active | 0.23 | 0.23 |
-| 100 short texts get new highlights at once | 1.4 | 6.9 |
-| Unrealistic (more than the 128 paragraphs that the cache of the engine holds): 300 paragraphs of 500 characters get new highlights at once | 8.3 | 69 |
-| One text of 2,000 words, the highlight moves | 0.27 | 5.0 |
-| 40 texts, a highlight that changes color every frame | 0.26 | 1.0 |
-| Typing in a field of 1,800 characters with 40 matches | 0.70 | 0.79 |
+With the fix, a paragraph of 500 characters that gets a new highlight costs about 87 µs, and a short text about 35 µs. The painter costs about 29 µs and 14 µs. Nothing in the table misses a frame.
 
-A text that gets a new highlight costs about 230 µs for a paragraph of 500 characters, and about 70 µs for a short text. So about 70 such paragraphs, or about 200 short texts, fill a 60 Hz frame. What counts is the number of texts that change and their length, not the number of matches.
+There is no case here in which more than 128 texts change in one frame. That is more than the cache of the engine holds, and it is not what this design is for. The report has such cases as stress data.
 
 ### 7.3 Where the time goes
 
-In the case of 300 paragraphs (unrealistic, and before the engine fix), 64 of the 69 ms are in the engine: 44 ms in `Paragraph.layout`, which shapes the text again, about 6 ms to build the paragraphs, and about 10 ms to draw them for the first time. The merge is under one percent.
+With the fix, in the case of 100 paragraphs (8.65 ms): 1.5 ms are Dart, and the rest is the engine. Drawing the new paragraphs is 2.9 ms, building them 1.8 ms, and `Paragraph.layout`, which now only breaks the lines, 1.35 ms. Before the fix `Paragraph.layout` was two thirds of the total, because it shaped the text again. The text plugin code of the framework, with the merge, is 0.5 ms.
 
 ### 7.4 Two ways to lower the cost
 
-1. **The engine does not have to shape again.** A highlight on another word does not change any input of shaping. SkParagraph shapes anyway, because the key of its paragraph cache compared the positions of the style blocks. This is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), and a fix is in review in Skia. A backport of it was measured with a local build of the engine (the report, Section 4.10): 100 paragraphs of 500 characters that all get new highlights go from 24 ms to 9 ms, and a new highlight then costs about 90 µs for a paragraph. 300 paragraphs do not improve (72 and 71 ms), because the cache holds 128 paragraphs and drops the oldest. So with the fix there is a cliff at 128 texts that change together, unless the cache gets larger. The paragraph is still built again in every case.
-2. **The framework paints paint-only decorations itself.** A decoration that only sets a background color is not put into the span. The render object asks the paragraph it has for the boxes of the range and draws them. This was tried behind a flag: the 69 ms become 11 ms. It was tried for a background color only. It also makes two backgrounds on one range draw one over the other ([Section 6.2](#62-several-plugins-on-one-range)), and it gives up a property of spans: a highlight across bold, italic and larger text is drawn box by box again.
+1. **The engine does not have to shape again.** A highlight on another word does not change any input of shaping. SkParagraph shaped anyway, because the key of its paragraph cache compared the positions of the style blocks. This is reported as [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), and a fix is in review in Skia. The numbers of Section 7.2 are with a backport of it. Without it, on the same kind of build, 100 paragraphs of 500 characters that all get new highlights cost 24 ms and not 9 ms. The cache holds 128 paragraphs, so the gain applies when up to 128 texts change in one frame. The paragraph is still built again in every case.
+2. **The framework paints paint-only decorations itself.** A decoration that only sets a background color is not put into the span. The render object asks the paragraph it has for the boxes of the range and draws them. This was tried behind a flag, before the engine fix, and a change of many highlights was about six times faster. It was not measured with the fix, which removes a part of the same cost. It was tried for a background color only. It also makes two backgrounds on one range draw one over the other ([Section 6.2](#62-several-plugins-on-one-range)), and it gives up a property of spans: a highlight across bold, italic and larger text is drawn box by box again.
 
 ### 7.5 When it matters
 
 A lazy list only has what is on screen, so it stays far below a frame. The expensive case needs many mounted texts whose highlights change in the same frame. Two things get there: a page that is a `Column` in a scroll view, and a search plugin that asks for offscreen content. And the query has to match most of the page, as the first one or two letters do.
 
-The search plugin can spread the work over frames (`decorationsPerFrame`): for the 300 paragraphs (an unrealistic size, before the engine fix), at most 50 texts a frame gives a longest frame of 12 ms, and all highlights are there after 7 frames.
+A plugin that would change more texts in one frame than the cache of the engine holds can spread the work over frames. The search plugin has `decorationsPerFrame` for that.
 
 ---
 

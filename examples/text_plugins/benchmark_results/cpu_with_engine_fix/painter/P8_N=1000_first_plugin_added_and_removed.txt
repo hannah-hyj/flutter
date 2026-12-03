@@ -1,0 +1,74 @@
+CPU profile of the loop "P8 N=1000 first plugin added and removed"
+3815 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+2010 rounds in the loop, 3.7224 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   45.2 %     1.684 ms  DART SIDE
+   54.8 %     2.038 ms  ENGINE SIDE
+      0.0 %     0.000 ms  Dart: the plugin
+     13.3 %     0.497 ms  Dart: text plugin machinery of the framework
+     19.2 %     0.716 ms  Dart: the rest of the framework
+     12.7 %     0.471 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+     24.2 %     0.901 ms  Engine: drawing the text (ui.Paragraph.paint)
+      0.4 %     0.017 ms  Engine: paragraph queries (boxes of a range and others)
+     30.1 %     1.121 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+   17.7 %     0.659 ms  build
+    0.2 %     0.006 ms  layout
+   60.4 %     2.247 ms  paint
+   18.1 %     0.673 ms  composite
+    0.0 %     0.001 ms  frame start
+    3.7 %     0.137 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+    5.4 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    4.2 %  Native  _tlv_get_addr
+    3.8 %  Native  _xzm_free_tc
+    3.2 %  Dart  _CompactIterator.moveNext
+    2.3 %  Native  impeller::MakeTextFrameFromTextBlobSkia(sk_sp<SkTextBlob> const&)
+    2.0 %  Dart  _CompactValuesIterable.iterator
+    1.9 %  Native  _xzm_malloc_tc
+    1.7 %  Stub  [Stub] AllocateObjectParameterized
+    1.6 %  Native  _malloc_zone_malloc
+    1.5 %  Native  operator new[](unsigned long, std::align_val_t)
+    1.5 %  Native  dart::SafepointHandler::ExitSafepointLocked(dart::Thread*, dart::MonitorLocker*, dart::SafepointLevel)
+    1.5 %  Native  dart::StackResource::~StackResource()
+    1.4 %  Dart  _HashMap.[]=
+    1.4 %  Native  SkGlyph::path() const
+    1.3 %  Native  __xzm_xzone_free_to_freelist_chunk
+    1.2 %  Native  SkStrike::internalPrepare(SkSpan<unsigned short const>, SkStrike::PathDetail, SkGlyph const**)
+    1.1 %  Native  SkGlyph::setPath(SkArenaAlloc*, SkScalerContext*)
+    1.1 %  Native  dart::StackResource::Init(dart::ThreadState*)
+    1.0 %  Native  dart::Object::HandleImpl(dart::Zone*, dart::ObjectPtr, long)
+    1.0 %  Stub  [Stub] AllocateObject
+    1.0 %  Dart  _HashSet.add
+    0.9 %  Native  _free
+    0.9 %  Native  SkTypeface_Mac::onGlyphMaskNeedsCurrentColor() const
+    0.9 %  Native  _platform_memset
+    0.9 %  Native  dart::HandleScope::HandleScope(dart::ThreadState*)
+    0.9 %  Native  SkTypeface::glyphMaskNeedsCurrentColor() const
+    0.8 %  Native  Dart_SetNativeInstanceField
+    0.8 %  Native  pthread_mutex_lock
+    0.8 %  Native  std::__fl::vector<impeller::TextRun, std::__fl::allocator<impeller::TextRun>>::__swap_out_circular_buffer(std::__fl::__s...
+    0.8 %  Native  SkScalerContext::MakeRecAndEffects(SkFont const&, SkPaint const&, SkSurfaceProps const&, SkScalerContextFlags, SkMatrix ...
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+      5.6 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      5.5 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      4.3 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      2.2 %  TextPluginScope.maybeOf
+      0.6 %  _TextLayout._contentWidthFor
+      0.6 %  _TextLayout.maxIntrinsicLineExtent
+      0.6 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      0.6 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+  Text in the framework (Dart)
+     39.7 %  RenderParagraph.paint
+     24.5 %  TextPainter.paint
+      1.2 %  TextPainter.layout
+  Text in the engine (native)
+     24.2 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+     24.1 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)

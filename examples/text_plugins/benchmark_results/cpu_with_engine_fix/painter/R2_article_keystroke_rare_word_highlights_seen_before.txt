@@ -1,0 +1,62 @@
+CPU profile of the loop "R2 article keystroke rare word, highlights seen before"
+3796 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+8575 rounds in the loop, 0.8575 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   77.8 %     0.667 ms  DART SIDE
+   22.2 %     0.191 ms  ENGINE SIDE
+     68.0 %     0.583 ms  Dart: the plugin
+      0.3 %     0.003 ms  Dart: text plugin machinery of the framework
+      5.6 %     0.048 ms  Dart: the rest of the framework
+      3.8 %     0.033 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+     11.9 %     0.102 ms  Engine: drawing the text (ui.Paragraph.paint)
+      1.7 %     0.014 ms  Engine: paragraph queries (boxes of a range and others)
+      8.7 %     0.075 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+    0.2 %     0.002 ms  layout
+   19.5 %     0.167 ms  paint
+    8.4 %     0.072 ms  composite
+    0.1 %     0.001 ms  frame start
+   71.8 %     0.616 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+   31.6 %  Dart  _StringBase._substringMatches
+   15.5 %  Dart  _StringBase.indexOf
+   14.6 %  Dart  _OneByteString.toLowerCase
+    3.0 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    1.9 %  Native  impeller::MakeTextFrameFromTextBlobSkia(sk_sp<SkTextBlob> const&)
+    1.2 %  Native  _tlv_get_addr
+    1.1 %  Native  SkGlyph::path() const
+    1.1 %  Dart  __Set&_LinkedHashBase&SetMixin&_HashBase&_OperatorEqualsAndHashCode&_LinkedHashSetMixin._getKeyOrData
+    1.0 %  Native  SkGlyph::setPath(SkArenaAlloc*, SkScalerContext*)
+    0.9 %  Native  SkStrike::internalPrepare(SkSpan<unsigned short const>, SkStrike::PathDetail, SkGlyph const**)
+    0.9 %  Native  _xzm_free_tc
+    0.8 %  Dart  ContainerLayer.updateSubtreeNeedsAddToScene
+    0.6 %  Stub  [Stub] AllocateObject
+    0.5 %  Native  _free
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+     67.6 %  SearchInPagePlugin.query=
+     67.5 %  SearchInPagePlugin._rescanAllDelegates
+     64.0 %  SearchInPagePlugin._computeMatchesForDelegate
+      4.0 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      3.0 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      2.9 %  TextDelegate._paint
+      2.7 %  _SearchBackgroundPainter.paint
+      2.4 %  TextDelegate.sortInDocumentOrder
+      2.1 %  TextDelegate.text
+      1.5 %  TextLayout.getBoxesForSelection
+  Text in the framework (Dart)
+     16.3 %  RenderParagraph.paint
+     12.0 %  TextPainter.paint
+      1.7 %  InlineSpan.toPlainText
+      1.2 %  TextPainter.getBoxesForSelection
+  Text in the engine (native)
+     11.9 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+     11.9 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)
+      1.1 %  flutter::Paragraph::getRectsForRange(unsigned int, unsigned int, unsigned int, unsigned int)
+      0.8 %  skia::textlayout::ParagraphImpl::getRectsForRange(unsigned int, unsigned int, skia::textlayout::RectHeightStyl...

@@ -1,0 +1,78 @@
+CPU profile of the loop "M1 300 matches in 300 paragraphs, next match"
+3221 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+38665 rounds in the loop, 0.1811 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   56.1 %     0.102 ms  DART SIDE
+   43.9 %     0.080 ms  ENGINE SIDE
+      2.6 %     0.005 ms  Dart: the plugin
+      0.3 %     0.001 ms  Dart: text plugin machinery of the framework
+     29.6 %     0.054 ms  Dart: the rest of the framework
+     23.6 %     0.043 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+      9.7 %     0.018 ms  Engine: drawing the text (ui.Paragraph.paint)
+      1.9 %     0.003 ms  Engine: paragraph queries (boxes of a range and others)
+     32.2 %     0.058 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+    6.9 %     0.013 ms  layout
+   24.7 %     0.045 ms  paint
+   28.0 %     0.051 ms  composite
+    0.0 %     0.000 ms  semantics
+    6.2 %     0.011 ms  frame start
+   34.2 %     0.062 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+    3.9 %  Native  _tlv_get_addr
+    3.5 %  Native  _xzm_free_tc
+    3.2 %  Dart  ContainerLayer.updateSubtreeNeedsAddToScene
+    3.1 %  Native  _xzm_malloc_tc
+    2.6 %  Native  dart::Utf8::Length(dart::String const&)
+    2.0 %  Native  mach_continuous_time
+    1.9 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    1.9 %  Dart  _Array.[]
+    1.5 %  Native  Dart_GetNativeInstanceField
+    1.5 %  Native  impeller::MakeTextFrameFromTextBlobSkia(sk_sp<SkTextBlob> const&)
+    1.4 %  Native  _malloc_zone_malloc
+    1.3 %  Native  dart::StackResource::~StackResource()
+    1.3 %  Dart  ContainerLayer.findAnnotations
+    1.3 %  Native  dart::Utf8::Encode(dart::String const&, char*, long)
+    1.2 %  Native  dart::VMHandles::AllocateHandle(dart::Zone*)
+    1.2 %  Native  dart::Instance::CheckedHandle(dart::Zone*, dart::ObjectPtr)
+    1.2 %  Native  _free
+    1.1 %  Stub  [Stub] AllocateObjectParameterized
+    1.1 %  Stub  [Stub] AllocateObject
+    1.0 %  Native  dart::BootstrapNatives::DN_Timeline_reportTaskEvent(dart::Thread*, dart::Zone*, dart::NativeArguments*)
+    1.0 %  Native  dart::Utf8::Length(int)
+    1.0 %  Native  dart::StackResource::Init(dart::ThreadState*)
+    1.0 %  Native  Dart_IsNull
+    0.9 %  Native  pthread_mutex_lock
+    0.9 %  Dart  OffsetLayer.findAnnotations
+    0.9 %  Native  SkStrike::internalPrepare(SkSpan<unsigned short const>, SkStrike::PathDetail, SkGlyph const**)
+    0.9 %  Dart  _NativeSceneBuilder.__addRetained$Method$FfiNative
+    0.9 %  Native  dart::Zone::Reset()
+    0.8 %  Native  Dart_IsError
+    0.8 %  Native  dart::Utf8::Encode(int, char*)
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+      3.6 %  SearchInPagePlugin.nextMatch
+      3.6 %  SearchInPagePlugin._setActiveMatchIndex
+      3.1 %  SearchInPagePlugin.scrollToActiveMatch
+      3.1 %  TextDelegate.ensureVisible
+      3.0 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      3.0 %  TextDelegate._getBoxesForSelection
+      2.3 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+      2.2 %  TextDelegate._paint
+      1.6 %  _SearchBackgroundPainter.paint
+      1.2 %  TextLayout.getBoxesForSelection
+  Text in the framework (Dart)
+     13.8 %  RenderParagraph.paint
+      9.8 %  TextPainter.paint
+      2.4 %  TextPainter.getBoxesForSelection
+  Text in the engine (native)
+      9.7 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+      9.7 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)
+      1.9 %  flutter::Paragraph::getRectsForRange(unsigned int, unsigned int, unsigned int, unsigned int)
+      1.4 %  skia::textlayout::ParagraphImpl::getRectsForRange(unsigned int, unsigned int, skia::textlayout::RectHeightStyl...

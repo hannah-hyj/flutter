@@ -1,0 +1,78 @@
+CPU profile of the loop "P2 N=10000 keystroke"
+3806 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+310 rounds in the loop, 24.4409 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   68.9 %    16.831 ms  DART SIDE
+   31.1 %     7.610 ms  ENGINE SIDE
+     45.2 %    11.045 ms  Dart: the plugin
+      3.8 %     0.931 ms  Dart: text plugin machinery of the framework
+     14.2 %     3.474 ms  Dart: the rest of the framework
+      5.6 %     1.381 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+      7.9 %     1.933 ms  Engine: drawing the text (ui.Paragraph.paint)
+      6.8 %     1.657 ms  Engine: paragraph queries (boxes of a range and others)
+     16.4 %     4.020 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+    0.0 %     0.006 ms  layout
+   32.8 %     8.008 ms  paint
+   15.8 %     3.866 ms  composite
+   51.4 %    12.561 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+    8.0 %  Dart  _OneByteString.toLowerCase
+    6.5 %  Dart  __Set&_LinkedHashBase&SetMixin&_HashBase&_OperatorEqualsAndHashCode&_LinkedHashSetMixin._getKeyOrData
+    6.1 %  Dart  _StringBase._substringMatches
+    4.4 %  Dart  RenderParagraph.plainText
+    4.2 %  Dart  _StringBase._concatRange
+    3.7 %  Dart  Offset.-
+    3.4 %  Dart  _StringBase.indexOf
+    3.1 %  Dart  ContainerLayer.updateSubtreeNeedsAddToScene
+    2.4 %  Dart  StringBuffer._addPart
+    2.2 %  Stub  [Stub] AllocateObject
+    2.0 %  Dart  _CompactIterator.moveNext
+    1.7 %  Native  SkStrike::digestFor(skglyph::ActionType, SkPackedGlyphID)
+    1.7 %  Native  _tlv_get_addr
+    1.4 %  Native  _xzm_free_tc
+    1.3 %  Native  _xzm_malloc_tc
+    1.2 %  Dart  __Set&_LinkedHashBase&SetMixin&_HashBase&_OperatorEqualsAndHashCode&_LinkedHashSetMixin._add
+    1.2 %  Native  SkString::SkString()
+    1.0 %  Native  dart::StackResource::Init(dart::ThreadState*)
+    0.9 %  Native  impeller::MakeTextFrameFromTextBlobSkia(sk_sp<SkTextBlob> const&)
+    0.9 %  Dart  SearchInPagePlugin._computeMatchesForDelegate
+    0.8 %  Native  dart::StackResource::~StackResource()
+    0.8 %  Native  __xzm_xzone_free_to_freelist_chunk
+    0.8 %  Stub  [Stub] AllocateObjectParameterized
+    0.8 %  Native  Dart_GetNativeInstanceField
+    0.8 %  Dart  _MixinApplication75&RenderBox&ContainerRenderObjectMixin&RenderBoxContainerDefaultsMixin.defaultHitTestChildren
+    0.7 %  Native  _malloc_zone_malloc
+    0.7 %  Dart  __Map&_LinkedHashBase&MapMixin&_HashBase&_OperatorEqualsAndHashCode&_LinkedHashMapMixin._getValueOrData
+    0.7 %  Dart  HitTestResult.pushOffset
+    0.7 %  Dart  __Set&_LinkedHashBase&SetMixin&_HashBase&_OperatorEqualsAndHashCode&_LinkedHashSetMixin.contains
+    0.6 %  Native  operator delete(void*, unsigned long)
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+     43.7 %  SearchInPagePlugin.query=
+     43.7 %  SearchInPagePlugin._rescanAllDelegates
+     31.8 %  SearchInPagePlugin._computeMatchesForDelegate
+     15.7 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+     14.2 %  TextDelegate.text
+     10.5 %  _MixinApplication87&RenderBox&ContainerRenderObjectMixin&RenderInlineChildrenContainerDefaults&RelayoutWhenSys...
+     10.3 %  TextDelegate._paint
+     10.1 %  _SearchBackgroundPainter.paint
+      9.4 %  TextDelegate.sortInDocumentOrder
+      8.2 %  TextLayout.getBoxesForSelection
+  Text in the framework (Dart)
+     24.9 %  RenderParagraph.paint
+      9.1 %  InlineSpan.toPlainText
+      8.0 %  TextPainter.paint
+      7.2 %  TextPainter.getBoxesForSelection
+      0.7 %  TextPainter.layout
+  Text in the engine (native)
+      7.9 %  skia::textlayout::ParagraphImpl::paint(skia::textlayout::ParagraphPainter*, float, float)
+      7.9 %  skia::textlayout::TextLine::paint(skia::textlayout::ParagraphPainter*, float, float)
+      6.6 %  flutter::Paragraph::getRectsForRange(unsigned int, unsigned int, unsigned int, unsigned int)
+      5.8 %  skia::textlayout::ParagraphImpl::getRectsForRange(unsigned int, unsigned int, skia::textlayout::RectHeightStyl...

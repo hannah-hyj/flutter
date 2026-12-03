@@ -1,0 +1,50 @@
+CPU profile of the loop "P3 N=10000 keystroke no match"
+3853 samples of the UI thread, one every 1000 microseconds, from the CPU profiler of the Dart VM
+1135 rounds in the loop, 6.6255 ms a round
+
+Dart side and engine side. Every sample is in one line.
+   99.8 %     6.612 ms  DART SIDE
+    0.2 %     0.014 ms  ENGINE SIDE
+     94.5 %     6.264 ms  Dart: the plugin
+      0.0 %     0.000 ms  Dart: text plugin machinery of the framework
+      5.1 %     0.335 ms  Dart: the rest of the framework
+      0.2 %     0.012 ms  Dart VM: allocation, GC, stubs
+      0.0 %     0.000 ms  Engine: building a paragraph (ParagraphBuilder)
+      0.0 %     0.000 ms  Engine: ui.Paragraph.layout (shaping, line breaking)
+      0.0 %     0.000 ms  Engine: drawing the text (ui.Paragraph.paint)
+      0.1 %     0.007 ms  Engine: paragraph queries (boxes of a range and others)
+      0.1 %     0.007 ms  Engine: everything else (display list, layers, memory)
+
+The phases of a frame
+    0.6 %     0.043 ms  paint
+    0.9 %     0.060 ms  composite
+    0.1 %     0.007 ms  frame start
+   98.3 %     6.515 ms  outside of a frame (the call that makes the change, and the loop itself)
+
+Exclusive: the sample was in this function itself
+   22.8 %  Dart  _OneByteString.toLowerCase
+   19.1 %  Dart  _StringBase._substringMatches
+   14.0 %  Dart  _StringBase.indexOf
+   10.5 %  Dart  _StringBase._concatRange
+    8.7 %  Dart  RenderParagraph.plainText
+    3.6 %  Dart  StringBuffer._writeString
+    3.2 %  Dart  StringBuffer._addPart
+    2.1 %  Dart  SearchInPagePlugin._computeMatchesForDelegate
+    1.8 %  Dart  InlineSpan.toPlainText
+    1.7 %  Dart  StringBuffer.write
+    1.5 %  Stub  [Stub] AllocateObject
+    1.5 %  Dart  StringBuffer.toString
+    1.4 %  Dart  Offset.-
+    0.6 %  Dart  StringBuffer._consumeBuffer
+    0.6 %  Stub  [Stub] AllocateArray
+    0.6 %  Dart  HitTestResult.pushOffset
+
+Inclusive: this function was on the stack. Selected functions.
+  The plugin and the text plugin machinery (Dart)
+     94.5 %  SearchInPagePlugin.query=
+     94.4 %  SearchInPagePlugin._rescanAllDelegates
+     92.1 %  SearchInPagePlugin._computeMatchesForDelegate
+     34.5 %  TextDelegate.text
+  Text in the framework (Dart)
+     25.3 %  InlineSpan.toPlainText
+  Text in the engine (native)
