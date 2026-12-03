@@ -1,11 +1,11 @@
 # Composable Text Plugins in Flutter: the inline-span design
 
-**Status:** a design for discussion, written on 2026-11-30. It is not submitted as an RFC.
+**Status:** written on 2026-11-30 as the span design in full. On 2026-12-02 it was chosen over the painter design, and RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) is rewritten from it. Where the two differ, the RFC is the current text.
 **Branch:** [`text-plugin-mvp-inline-span`](https://github.com/hannah-hyj/flutter/tree/text-plugin-mvp-inline-span)
 **Evidence:** [text_plugins_inline_span_report.md](./text_plugins_inline_span_report.md), called "the report" below.
 
 > [!NOTE]
-> There are two designs for text plugins. In the one that is under review as RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35), prototype on `text-plugin-mvp`), a plugin **paints**: it gets a canvas and the layout of the text. In the one described here, a plugin **describes**: it returns ranges with styles, and the framework merges them into the `InlineSpan` of the text. This document is the second design, written out in full, so that the two can be compared as designs and not as a design against an experiment. It replaces the painter version of this file on this branch. The painter version is on `text-plugin-mvp` and in the RFC.
+> There were two designs for text plugins. In the painter design (prototype on `text-plugin-mvp`), a plugin **paints**: it gets a canvas and the layout of the text. In the one described here, a plugin **describes**: it returns ranges with styles, and the framework merges them into the `InlineSpan` of the text. "RFC 170" in the comparisons below means the painter revision of the RFC.
 >
 > Every claim about behavior is tied to the prototype. [Appendix A](#appendix-a-what-was-verified) says what was run and what was only read. [Section 10](#10-where-the-prototype-differs-from-this-document) lists where the prototype is not yet what this document describes.
 
