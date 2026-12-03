@@ -6,7 +6,7 @@
 **Tracking issue to link from every PR:** [flutter/flutter#65504](https://github.com/flutter/flutter/issues/65504) (Ctrl+F support, finding text on a page, even when scrolled off screen)
 
 > [!IMPORTANT]
-> This plan applies only if the inline-span design is chosen. That choice is not made ([Section 3](#3-decisions-to-make-before-the-first-pr)). The painter design is the one under review as RFC 170. Nothing in this plan has been opened as a PR.
+> The inline-span design was chosen on 2026-12-02, and RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) now describes it. Nothing in this plan has been opened as a PR. Two of the PRs exist as branches on top of `master`: [`text-plugin-span-TextSpanDecoration`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextSpanDecoration) (PR 1) and [`text-plugin-span-keep-selection`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-keep-selection) (PR 7).
 
 ---
 
@@ -35,35 +35,35 @@ The prototype is one branch. Stage 1 lands as **14 small PRs in sequence**, afte
 | Priority | PR | Title | Layer | ~Code / ~Test lines | Depends on |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | **P0** | **1** | `TextSpanDecoration` and `decorateTextSpan` | painting | 350 / 500 | |
-| **P0** | **3** | `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin` | rendering | 500 / 300 | 1 |
-| **P0** | **6** | `RenderParagraph` adopts the mixin | rendering | 80 / 200 | 3 (and 2, see below) |
-| **P0** | **7** | `RenderEditable` adopts the mixin | rendering | 90 / 180 | 3 |
-| **P0** | **8** | `TextPluginScope`, `RichText` passes the plugins, exports, first sample | widgets | 300 / 350 | 6 |
-| **P0 and P1** | **9** | `EditableText` passes the plugins (P0), and the obscured-text rule (P1) | widgets | 40 / 120 | 7, 8 |
-| P1, bug | **2** | `RenderParagraph` keeps the selection when only the styles of its span change | rendering | 40 / 80 | |
-| P1, bug | **10** | `Icon` opts out of ambient text plugins | widgets | 5 / 30 | 8 |
-| P1, bug | **11** | Covered routes: `TextPluginSuspension` in `Overlay` | widgets | 80 / 130 | 8 |
-| P1 | **4** | Document order: `TextPlugin.compareDocumentOrder` and `sortInDocumentOrder` | rendering | 150 / 150 | 3 |
-| P1 | **5** | `TextDelegate.ensureVisible` | rendering | 80 / 120 | 3 |
-| P1 | **14** | `SearchInPagePlugin`, `SearchMatch`, sample | widgets | 450 / 350 | 4, 5, 9 (and 13 for offscreen content) |
-| P2 | **12** | `OffscreenRenderingPolicy`, `OffscreenContentRenderingStrategy`, `Viewport` | widgets (scrolling) | 110 / 150 | |
-| P2 | **13** | `TextPlugin.needsOffscreenContent` and scope wiring | widgets | 70 / 120 | 8, 12 |
+| **P0** | **2** | `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin` | rendering | 500 / 300 | 1 |
+| **P0** | **3** | `RenderParagraph` adopts the mixin | rendering | 80 / 200 | 2 (and 7, see below) |
+| **P0** | **4** | `RenderEditable` adopts the mixin | rendering | 90 / 180 | 2 |
+| **P0** | **5** | `TextPluginScope`, `RichText` passes the plugins, exports, first sample | widgets | 300 / 350 | 3 |
+| **P0 and P1** | **6** | `EditableText` passes the plugins (P0), and the obscured-text rule (P1) | widgets | 40 / 120 | 4, 5 |
+| P1, bug | **7** | `RenderParagraph` keeps the selection when only the styles of its span change | rendering | 40 / 80 | |
+| P1, bug | **8** | `Icon` opts out of ambient text plugins | widgets | 5 / 30 | 5 |
+| P1, bug | **9** | Covered routes: `TextPluginSuspension` in `Overlay` | widgets | 80 / 130 | 5 |
+| P1 | **10** | Document order: `TextPlugin.compareDocumentOrder` and `sortInDocumentOrder` | rendering | 150 / 150 | 2 |
+| P1 | **11** | `TextDelegate.ensureVisible` | rendering | 80 / 120 | 2 |
+| P1 | **12** | `SearchInPagePlugin`, `SearchMatch`, sample | widgets | 450 / 350 | 6, 10, 11 (and 14 for offscreen content) |
+| P2 | **13** | `OffscreenRenderingPolicy`, `OffscreenContentRenderingStrategy`, `Viewport` | widgets (scrolling) | 110 / 150 | |
+| P2 | **14** | `TextPlugin.needsOffscreenContent` and scope wiring | widgets | 70 / 120 | 5, 13 |
 
 **Priorities.**
 
-- **P0, the core.** What a plugin needs to decorate a text at all: the data class and the merge, the plugin interface, the two render objects, and the scope. Six PRs. After PRs 1, 3, 6 and 8 a plugin works end to end on static text.
+- **P0, the core.** What a plugin needs to decorate a text at all: the data class and the merge, the plugin interface, the two render objects, and the scope. Six PRs. After PRs 1, 2, 3 and 5 a plugin works end to end on static text.
 - **P1.** Bugs that must not ship unfixed, and what find-in-page needs on top of the core.
-  - *Bugs.* Each is wrong behavior for every app that adds a scope: a highlight clears the selection of the user (PR 2), every icon is given to plugins as a text of one character (PR 10), and a search counts matches in routes that cannot be seen (PR 11).
-  - *Find-in-page.* Document order (PR 4), scrolling to a match (PR 5) and the plugin itself (PR 14).
-- **P2.** Optional, and off by default: content of lazy lists that is not built yet (PRs 12 and 13).
+  - *Bugs.* Each is wrong behavior for every app that adds a scope: a highlight clears the selection of the user (PR 7), every icon is given to plugins as a text of one character (PR 8), and a search counts matches in routes that cannot be seen (PR 9).
+  - *Find-in-page.* Document order (PR 10), scrolling to a match (PR 11) and the plugin itself (PR 12).
+- **P2.** Optional, and off by default: content of lazy lists that is not built yet (PRs 13 and 14).
 
 Three rules for the order in which they land:
 
-1. **The obscured-text rule lands with PR 9, not after it.** It is a P1 by kind, but without it a plugin can read a password field from the moment `EditableText` passes its plugins.
-2. **PR 2 lands before PR 6.** PR 6 compiles and works without it, but a decoration then clears the selection. PR 2 is small and independent, so it can go first.
-3. **PRs 10 and 11 land right after PR 8.** Their bugs show from the moment a scope exists.
+1. **The obscured-text rule lands with PR 6, not after it.** It is a P1 by kind, but without it a plugin can read a password field from the moment `EditableText` passes its plugins.
+2. **PR 7 lands before PR 3.** PR 3 compiles and works without it, but a decoration then clears the selection. PR 7 is small and independent, so it can go first.
+3. **PRs 8 and 9 land right after PR 5.** Their bugs show from the moment a scope exists.
 
-The numbers of the PRs are kept from the earlier version of this plan, so that references to them stay right. The table is in the order of priority.
+The PRs are numbered in the order of priority. They were renumbered on 2026-12-03. In the earlier numbering these were PRs 1, 3, 6, 7, 8, 9, 2, 10, 11, 4, 5, 14, 12 and 13.
 
 The line counts are rough estimates from the prototype.
 
@@ -105,13 +105,13 @@ Against `e71a5b5d8ba`, in `packages/flutter`:
 | File | Lines added | What is in it | Lands in |
 | :-- | --: | :-- | :-- |
 | `painting/text_span_decoration.dart` (new) | 559 | The data class with all fields, the merge, the offset mapping for replacements | PR 1 (stage 1 parts). The rest after stage 1 |
-| `rendering/text_plugin.dart` (new) | 1,106 | `TextPlugin`, `TextDelegate`, the set of delegates of a text, `TextDelegateHostMixin`, the experiment switch, the framework-painted highlight | PR 3, 4, 5. The switch and the painted highlight do not land |
-| `rendering/paragraph.dart` | 78 | The mixin, `_setPainterText`, keeping the selectable fragments | PR 2, 6 |
-| `rendering/editable.dart` | 86 | The mixin, `_setPainterText` | PR 7 |
-| `widgets/text_plugin.dart` (new) | 895 | `TextPluginScope`, `TextPluginSuspension`, the widget-layer builder, the stage 3 host | PR 8, 11, 13. The builder and the host after stage 1 |
-| `widgets/basic.dart`, `widgets/text.dart`, `widgets/editable_text.dart` | 36, 47, 99 | Passing the plugins down; the widget-layer builder around `Text` and `EditableText` | PR 8, 9. The builder after stage 1 |
-| `widgets/overlay.dart` | 12 | Covered routes | PR 11 |
-| `widgets/viewport.dart` | 109 | Offscreen content | PR 12 |
+| `rendering/text_plugin.dart` (new) | 1,106 | `TextPlugin`, `TextDelegate`, the set of delegates of a text, `TextDelegateHostMixin`, the experiment switch, the framework-painted highlight | PR 2, 10 and 11. The switch and the painted highlight do not land |
+| `rendering/paragraph.dart` | 78 | The mixin, `_setPainterText`, keeping the selectable fragments | PR 3 and 7 |
+| `rendering/editable.dart` | 86 | The mixin, `_setPainterText` | PR 4 |
+| `widgets/text_plugin.dart` (new) | 895 | `TextPluginScope`, `TextPluginSuspension`, the widget-layer builder, the stage 3 host | PR 5, 9 and 14. The builder and the host after stage 1 |
+| `widgets/basic.dart`, `widgets/text.dart`, `widgets/editable_text.dart` | 36, 47, 99 | Passing the plugins down; the widget-layer builder around `Text` and `EditableText` | PR 5 and 6. The builder after stage 1 |
+| `widgets/overlay.dart` | 12 | Covered routes | PR 9 |
+| `widgets/viewport.dart` | 109 | Offscreen content | PR 13 |
 | `widgets/selectable_region.dart` | 70 | The selection experiment | Does not land |
 | `rendering/object.dart`, `semantics/semantics.dart` | 14, 9 | An early copy of a semantics fix that is not part of text plugins | Does not land ([Section 5](#5-step-0-bring-the-prototype-in-line)) |
 
@@ -136,10 +136,10 @@ Not verified: anything on the web engine or on a mobile device. `text_field_test
 
 | # | Decision | Why it comes first | State |
 | :-- | :-- | :-- | :-- |
-| D1 | **Spans, painters, or both in one plugin API** | This whole plan depends on it | Open. Under discussion with the reviewers of RFC 170 |
+| D1 | **Spans, painters, or both in one plugin API** | This whole plan depends on it | **Decided on 2026-12-02: spans.** The RFC was rewritten for it |
 | D2 | **The engine fix for the paragraph cache**, [flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244), has landed and rolled into Flutter | Without it a new highlight costs about 240 µs for a paragraph of 500 characters, and 100 such paragraphs take 24 ms. With a backport of it they take 9 ms (the report, Section 4.10) | In review in Skia |
 | D3 | **The size of the paragraph cache.** It holds 128 paragraphs. With the fix, more than 128 texts that change together get nothing from it | It decides whether find-in-page with offscreen content is usable on a long page | Open. Not raised with the engine yet |
-| D4 | **The stale frame of the active match** (design doc, Section 6.1): accept it, never move the active match by itself, or something else | It decides what `SearchInPagePlugin` does in PR 14 | Open |
+| D4 | **The stale frame of the active match** (design doc, Section 6.1): accept it, never move the active match by itself, or something else | It decides what `SearchInPagePlugin` does in PR 12 | Open |
 | D5 | **Two plugins on one range** (design doc, Section 6.2): is "the later one wins" the rule for stage 1? | It is part of the contract of the merge in PR 1 | Open. The prototype has that rule |
 | D6 | **Paint-only and layout-changing styles**: one `style` field, or a way to tell them apart | It is the public shape of `TextSpanDecoration` in PR 1 | Open |
 | D7 | **Find-in-page and screen readers.** A reviewer of the RFC asked what assistive technology needs from find-in-page. If it needs semantics for a range, stage 1 is not enough alone | It can gate stage 1 for either design | Not tested yet |
@@ -151,9 +151,9 @@ D1 and D2 are gates. D5 and D6 can be decided in the review of PR 1, but changin
 ## 4. Splitting principles
 
 1. Every PR is green alone and has its own tests.
-2. Nothing changes for an app that has no `TextPluginScope`. Until PR 8 no public widget takes plugins.
+2. Nothing changes for an app that has no `TextPluginScope`. Until PR 5 no public widget takes plugins.
 3. Rendering before widgets. A PR does not reach up a layer.
-4. Pieces that do not depend on text plugins go first and alone: PR 1, 2 and 12.
+4. Pieces that do not depend on text plugins go first and alone: PR 1, 7 and 13.
 5. One reason to review a PR. The mixin lands before the two render objects that use it, so that those two are "adopt the mixin".
 6. The experiment code of [Section 2.2](#22-things-that-must-not-land-in-this-series) is removed while carving, not landed and removed later.
 
@@ -175,7 +175,7 @@ No PR. This is work on the branch before the first PR is carved.
 
 ## 6. The PRs
 
-Each entry says what it contains, what is left out, and how to tell that it is right. The entries are in the order of priority: P0, then P1, then P2. The numbers are kept from the earlier version of this plan.
+Each entry says what it contains, what is left out, and how to tell that it is right. The entries are in the order of priority: P0, then P1, then P2.
 
 ### PR 1: `TextSpanDecoration` and `decorateTextSpan`
 
@@ -191,7 +191,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Why first.** It is a pure function. It does not need a plugin, a render object or a widget.
 
-### PR 3: `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin`
+### PR 2: `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin`
 
 **Priority: P0.**
 
@@ -203,7 +203,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **To watch.** The render object must not replace its span in the middle of an event handler: a selection that changes during a drag reads the boxes of the text right after it notifies. That is why a request waits for the next frame.
 
-### PR 6: `RenderParagraph` adopts the mixin
+### PR 3: `RenderParagraph` adopts the mixin
 
 **Priority: P0.**
 
@@ -211,7 +211,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Tests.** The stage 1 tests for static text: highlights across styled runs, `maxLines`, selection, semantics unchanged with highlights, what code outside of the plugin sees.
 
-### PR 7: `RenderEditable` adopts the mixin
+### PR 4: `RenderEditable` adopts the mixin
 
 **Priority: P0.**
 
@@ -219,7 +219,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Tests.** The composing underline and a decoration on one range, caret rectangles unchanged, typing.
 
-### PR 8: `TextPluginScope`, `RichText` passes the plugins, exports, first sample
+### PR 5: `TextPluginScope`, `RichText` passes the plugins, exports, first sample
 
 **Priority: P0.**
 
@@ -229,7 +229,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **From here on** an app can use text plugins on static text.
 
-### PR 9: `EditableText` passes the plugins, and the obscured-text rule
+### PR 6: `EditableText` passes the plugins, and the obscured-text rule
 
 **Priority: P0 for passing the plugins, P1 for the obscured-text rule.**
 
@@ -237,7 +237,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Tests.** A plugin in a text field, and a password field gets no delegate.
 
-### PR 2: `RenderParagraph` keeps the selection when only the styles of its span change
+### PR 7: `RenderParagraph` keeps the selection when only the styles of its span change
 
 **Priority: P1, a bug.**
 
@@ -247,7 +247,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Tests.** A selection survives a change of the span that keeps the plain text. Independent of everything else.
 
-### PR 10: `Icon` opts out of ambient text plugins
+### PR 8: `Icon` opts out of ambient text plugins
 
 **Priority: P1, a bug.**
 
@@ -255,13 +255,13 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Note.** This is not on the prototype. It was planned for the painter design as well.
 
-### PR 11: Covered routes
+### PR 9: Covered routes
 
 **Priority: P1, a bug.**
 
 **Contains.** `TextPluginSuspension` in `Overlay`: text in a route that is covered by an opaque route is not given to plugins.
 
-### PR 4: Document order
+### PR 10: Document order
 
 **Priority: P1, for find-in-page.**
 
@@ -269,7 +269,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Tests.** A list scrolled upward, a text inserted between siblings, the two agree for parents with and without a sibling list. The doc comment says that the order is valid once the frame is laid out, and not in a lifecycle callback.
 
-### PR 5: `TextDelegate.ensureVisible`
+### PR 11: `TextDelegate.ensureVisible`
 
 **Priority: P1, for find-in-page.**
 
@@ -277,7 +277,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Tests.** A range off screen in a list, nested scrollables, a call from a lifecycle callback.
 
-### PR 14: `SearchInPagePlugin`
+### PR 12: `SearchInPagePlugin`
 
 **Priority: P1, find-in-page.**
 
@@ -287,13 +287,13 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Tests.** Matches across texts, the count and the index after a frame, next and previous, a lazy list scrolled upward, a covered route, and `active_match_lag_test.dart` as the record of what D4 decided.
 
-### PR 12: Offscreen content
+### PR 13: Offscreen content
 
 **Priority: P2.**
 
 **Contains.** `OffscreenRenderingPolicy`, `OffscreenContentRenderingStrategy`, and `Viewport` reading them. Independent of text plugins. The same as in the painter plan.
 
-### PR 13: `TextPlugin.needsOffscreenContent` and scope wiring
+### PR 14: `TextPlugin.needsOffscreenContent` and scope wiring
 
 **Priority: P2.**
 
@@ -309,7 +309,7 @@ Not planned in detail. In the order in which they would make sense:
 
 | Step | What | Notes |
 | :-- | :-- | :-- |
-| The framework paints paint-only decorations | A decoration that only sets a background color is drawn by the render object and not put into the span | Tried on the prototype: 300 paragraphs go from 69 ms to 11 ms. It also makes two backgrounds on one range draw over each other. It could come before PR 14 if D2 or D3 do not go well |
+| The framework paints paint-only decorations | A decoration that only sets a background color is drawn by the render object and not put into the span | Tried on the prototype: 300 paragraphs go from 69 ms to 11 ms. It also makes two backgrounds on one range draw over each other. It could come before PR 12 if D2 or D3 do not go well |
 | Stage 2 | The fields `recognizer`, `mouseCursor`, `onEnter`, `onExit`, `semanticsLabel` | One PR for the fields and the merge, one for a recognizer that works in a `SelectionArea`. Open: focus, editable fields |
 | Stage 3, inline widgets | The field `replacement`, the offset mapping, and the widget-layer builder for a text that has a widget on it | The combination of the two ways to build the span is not built |
 | Stage 3, a host | Widgets over a range, and in text fields | The prototype has a small version |
@@ -323,9 +323,9 @@ Not planned in detail. In the order in which they would make sense:
 | :-- | --: | :-- |
 | `test/painting/text_span_decoration_test.dart` | 15 | PR 1. The tests of replacements and of stage 2 fields wait |
 | `test/painting/text_span_decoration_shaping_test.dart` | 8 | PR 1 |
-| `test/widgets/text_plugin_span_test.dart` | 47 with both options, about half after Step 0 | PR 3 (lifecycle), 6 (static text), 7 (text fields), 8 (scope), 9 (obscured), 11 (covered routes) |
-| `examples/text_plugins/test/active_match_lag_test.dart` | 8 with both options | PR 14 |
-| `examples/text_plugins/test/widget_test.dart` | 4 | PR 14, as framework tests |
+| `test/widgets/text_plugin_span_test.dart` | 47 with both options, about half after Step 0 | PR 2 (lifecycle), 3 (static text), 4 (text fields), 5 (scope), 6 (obscured), 9 (covered routes) |
+| `examples/text_plugins/test/active_match_lag_test.dart` | 8 with both options | PR 12 |
+| `examples/text_plugins/test/widget_test.dart` | 4 | PR 12, as framework tests |
 | `examples/text_plugins/test/stage2_test.dart`, `stage3_test.dart` | 33, 25 | After stage 1 |
 | `test/widgets/text_plugin_framework_highlight_test.dart` | 10 | With the step "the framework paints paint-only decorations" |
 | `examples/text_plugins/test/visual_test.dart`, `visual_span_only_test.dart` | 2 | Do not land. They write images for the report |
@@ -338,14 +338,14 @@ The tests of document order, `ensureVisible`, offscreen content and covered rout
 
 | Risk | Likelihood | What it would cost | What to do |
 | :-- | :-- | :-- | :-- |
-| The design choice (D1) goes to painters, or to both | Open | This plan is not used, or PR 1 to 3 change shape | Do not carve before D1 |
-| The engine fix lands late, or differs from the backport that was measured | Medium | PR 14 ships with a cost of 24 ms for 100 paragraphs | Measure again on the first Flutter build that has it. Keep `decorationsPerFrame` |
-| The cache of 128 paragraphs stays | Medium | A long page with offscreen content drops frames when the first letters of a query are typed | The framework-painted background of [Section 7](#7-after-stage-1), before PR 14 |
+| The design choice (D1) goes to painters, or to both | Open | This plan is not used, or PR 1 and 2 change shape | Do not carve before D1 |
+| The engine fix lands late, or differs from the backport that was measured | Medium | PR 12 ships with a cost of 24 ms for 100 paragraphs | Measure again on the first Flutter build that has it. Keep `decorationsPerFrame` |
+| The cache of 128 paragraphs stays | Medium | A long page with offscreen content drops frames when the first letters of a query are typed | The framework-painted background of [Section 7](#7-after-stage-1), before PR 12 |
 | A reviewer does not accept that a plugin can break the text of the app with a font change (design doc, Section 6.3) | Medium | A restriction of `style` in PR 1 (D6) | Decide D6 in the review of PR 1 |
 | "The later one wins" surprises plugin authors | Medium | A change of the merge after it is public | Decide D5 before PR 1 lands |
 | The stale frame of the active match is not accepted | Low to medium | A change of `SearchInPagePlugin`, or a late step for some decorations | D4. The test records the behavior |
-| The web engine shapes differently at a span boundary | Unknown | A decoration that is safe on native changes the text on the web | Run the shaping tests on the web engine before PR 6 |
-| Selection, semantics or the caret depend on the identity of the span in a way the tests do not cover | Low | A regression in text that has decorations | PR 6 and 7 run the existing text tests with a plugin that decorates everything |
+| The web engine shapes differently at a span boundary | Unknown | A decoration that is safe on native changes the text on the web | Run the shaping tests on the web engine before PR 3 |
+| Selection, semantics or the caret depend on the identity of the span in a way the tests do not cover | Low | A regression in text that has decorations | PR 3 and 4 run the existing text tests with a plugin that decorates everything |
 | The rebase finds more conflicts than the painter prototype did | Low | Time | Step 0 comes first |
 
 ---

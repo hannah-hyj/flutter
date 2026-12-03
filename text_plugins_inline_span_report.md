@@ -1194,9 +1194,9 @@ Where it can be wrong:
 ## 13. What happens next
 
 - **The design.** [text_plugins_design_doc.md](./text_plugins_design_doc.md) on this branch describes the span design. RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) is being rewritten from it, with the painter design as the alternative that was considered.
-- **The plan.** [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md): 14 pull requests. The first two are ready as branches on top of `master` and are not sent for review yet:
-  - `text-plugin-span-1`: `TextSpanDecoration` with a range and a style, and the merge `decorateTextSpan`. The merge is rewritten there and no longer has the quadratic step of [Section 4.8](#48-by-the-number-of-matches).
-  - `text-plugin-span-2`: `RenderParagraph` keeps the selection when a span changes and the plain text does not (S-13).
+- **The plan.** [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md): 14 pull requests, numbered in the order of priority. Two are ready as branches on top of `master` (PR 1 and PR 7) and are not sent for review yet:
+  - `text-plugin-span-TextSpanDecoration`: `TextSpanDecoration` with a range and a style, and the merge `decorateTextSpan`. The merge is rewritten there and no longer has the quadratic step of [Section 4.8](#48-by-the-number-of-matches).
+  - `text-plugin-span-keep-selection`: `RenderParagraph` keeps the selection when a span changes and the plain text does not (S-13).
 - **The engine fix.** [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696) is in review. The performance argument of [Section 11](#11-the-decision) depends on it landing and reaching Flutter.
 - **Open.** A richer decoration for shapes (S-4), interaction in text fields (S-10), keyboard focus for a tappable range (S-11), and a screen-reader test of find-in-page.
 
