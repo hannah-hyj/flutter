@@ -1,14 +1,18 @@
 # Composable Text Plugins: the inline-span prototype (report)
 
-**Date:** 2026-11-20, third revision. Updated 2026-12-01: measured with the engine fix
+**Date:** 2026-12-03. The measurements are from 2026-11-20 to 2026-12-01
 **Branch:** `text-plugin-mvp-inline-span`, cut from `text-plugin-mvp` at `0d2e3bd20d2`
-**Plan:** [text_plugins_inline_span_plan.md](./text_plugins_inline_span_plan.md)
-**Compared against:** the painter prototype (the MVP), [text_plugins_design_doc.md](./text_plugins_design_doc.md)
+**Compared against:** the painter prototype, branch `text-plugin-mvp`, and its design doc ([RFC 170 as reviewed](https://github.com/flutter/rfc/pull/35), called "the painter design doc" below)
+**Plan of the experiment** ("the plan" below): [text_plugins_inline_span_plan.md](./text_plugins_inline_span_plan.md)
+**What follows from it:** the span design, [text_plugins_design_doc.md](./text_plugins_design_doc.md), and its plan, [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md)
+
+> [!IMPORTANT]
+> **The decision: Composable Text Plugins will be built on inline spans, not on painters.** The main reason is the API: a plugin author learns one data class, and the same mechanism covers decoration, interaction and inline widgets. [Section 11](#11-the-decision) has the reasons and what is given up.
+>
+> This report was written as a comparison before that decision, and it keeps the case for the painter in full ([Sections 2.3](#23-painter-pros) and [2.4](#24-painter-cons)).
 
 > [!NOTE]
-> The first revision of this report ended with "keep the painter", because the span approach missed the performance budget of the plan on a page of 10,000 paragraphs. The reviewer judged that case too far from real use to decide the question. This revision keeps those numbers as data, adds measurements at the size of a real app, adds rendered images of both approaches, adds tests for what a span split does to hard text, and replaces the verdict with pros and cons.
->
-> The third revision measures every benchmark case again with a CPU profiler, split into Dart side and engine side ([Section 4](#4-performance)). It also corrects the numbers for color-only changes, which were about twice too high because of the text the benchmark used.
+> **The painter column is the painter prototype as it was measured**, at `0d2e3bd20d2`. After a later review the painter API changed: a plugin now returns its painters from `buildBackgroundPainter` and `buildForegroundPainter` instead of setting them on the delegate, `paintOrder` is gone, and the lifecycle callbacks run at the end of the layout of the text instead of in a new phase of the frame. Where that changes an argument, the text says so. The benchmark was not run again on the new painter API. The change is in when and how a painter is handed over, not in what a repaint costs, so I expect the painter numbers to hold, but that is not measured.
 
 ---
 
@@ -26,9 +30,9 @@
 - [8. The lifecycle at build time](#8-the-lifecycle-at-build-time)
 - [9. Stage 2: interaction](#9-stage-2-interaction)
 - [10. Stage 3: widgets](#10-stage-3-widgets)
-- [11. How to choose](#11-how-to-choose)
+- [11. The decision](#11-the-decision)
 - [12. What was not done, and where this report can be wrong](#12-what-was-not-done-and-where-this-report-can-be-wrong)
-- [13. Proposed changes to the design doc](#13-proposed-changes-to-the-design-doc)
+- [13. What happens next](#13-what-happens-next)
 - [Appendix A: how to reproduce](#appendix-a-how-to-reproduce)
 - [Appendix B: time log](#appendix-b-time-log)
 
@@ -62,7 +66,7 @@ A text that gets a new highlight costs about 230 µs with a span and about 25 µ
 
 ## 1. The two approaches, and what was built
 
-**Painter (the MVP, `text-plugin-mvp`).** The text is never changed. A plugin sets a painter on a `TextDelegate`. The render object calls it behind and in front of the glyphs and gives it the layout while it paints.
+**Painter (the MVP, `text-plugin-mvp`).** The text is never changed. A plugin hands the framework a painter for a text. The render object calls it behind and in front of the glyphs and gives it the layout while it paints.
 
 **Inline span (this branch).** A plugin returns `TextSpanDecoration`s: a range of the original text and what to do with it. The framework splits the `InlineSpan` tree once for all plugins and gives the result to the text painter that the text already has. Nothing new is painted.
 
@@ -79,7 +83,7 @@ On this branch, 134 new or ported tests pass.
 | Stage 2 plugins: links, spoiler. Stage 3 plugins: mention chip, suggestion menu, frosted spoiler | same |
 | A benchmark and an image test that run on both branches | `benchmark.dart`, `test/visual_test.dart` |
 
-**What "span" means in this report.** The decorated span can be built in two places. In this report "span" means the version in which the render object builds it (`RenderParagraph` and `RenderEditable`), called Option B on the branch. That is the version that is compared with the painter everywhere, and the one this report would propose. The other version builds the span in the widget layer (Option A). It has the same plugin API, it is needed for inline widgets, and it is described in one place, [Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a). Where a result was only measured or only works with Option A, the text says so. [Section 1.1](#11-what-the-api-looks-like) shows the API next to the painter API.
+**What "span" means in this report.** The decorated span can be built in two places. In this report "span" means the version in which the render object builds it (`RenderParagraph` and `RenderEditable`), called Option B on the branch. That is the version that is compared with the painter everywhere, and the one that was chosen. The other version builds the span in the widget layer (Option A). It has the same plugin API, it is needed for inline widgets, and it is described in one place, [Section 7](#7-another-way-to-build-the-span-in-the-widget-layer-option-a). Where a result was only measured or only works with Option A, the text says so. [Section 1.1](#11-what-the-api-looks-like) shows the API next to the painter API.
 
 Framework code against the common base, `packages/flutter/lib` only:
 
@@ -98,7 +102,7 @@ The two are the painter prototype (the MVP) and the span prototype.
 
 #### What an app writes
 
-The same in all three:
+The same in both:
 
 ```dart
 TextPluginScope(
@@ -111,14 +115,14 @@ TextPluginScope(
 
 #### What a plugin author sees
 
-| | Painter (MVP) | Span |
+| | Painter (as measured) | Span |
 | :-- | :-- | :-- |
 | `TextPlugin`, lifecycle | `didAddText`, `didUpdateText`, `didRemoveText` | The same three |
-| When the lifecycle runs | After the layout phase of the frame | While the text is built, before layout |
-| `TextPlugin`, how it decorates | Nothing on the plugin. It sets painters on the delegate | `List<TextSpanDecoration> buildDecorations(TextDelegate delegate)` |
-| `TextPlugin`, other | `needsOffscreenContent`, `paintOrder` | The same, and `notifiesDecorationChanges`, and the static `deferToEndOfFrame` |
+| When the lifecycle runs | After layout. In a phase of the frame after the layout phase; since the review, at the end of the layout of the text | While the text is built, before layout |
+| `TextPlugin`, how it decorates | Nothing on the plugin. It sets painters on the delegate. Since the review: `buildBackgroundPainter(delegate)` and `buildForegroundPainter(delegate)` | `List<TextSpanDecoration> buildDecorations(TextDelegate delegate)` |
+| `TextPlugin`, other | `needsOffscreenContent`, `paintOrder` (removed since the review) | The same, and `notifiesDecorationChanges`, and the static `deferToEndOfFrame`. `paintOrder` will be removed here too |
 | `TextDelegate`, reading | `text`, `textSpan`, `placeholderRanges`, `selections`, `selectionColor`, `textDirection`, `attached` | The same, and `isEditable`, `isSelectable` |
-| `TextDelegate`, decorating | `backgroundPainter`, `foregroundPainter` (settable) | `markNeedsDecoration()` |
+| `TextDelegate`, decorating | `backgroundPainter`, `foregroundPainter` (settable). Since the review: `rebuildPainters()` | `markNeedsDecoration()` |
 | `TextDelegate`, other | `ensureVisible`, `compareTo`, `sortInDocumentOrder`, `addListener` | The same |
 | Classes that a plugin implements | `TextPlugin` and a `TextPluginPainter` (`paint(Canvas, TextLayout)`, `shouldRepaint`, a `repaint` listenable) | `TextPlugin` |
 | Classes that a plugin is given | `TextDelegate`, and `TextLayout` while it paints (`size`, `getBoxesForSelection`, `getPositionForOffset`, `getWordBoundary`, `getOffsetForCaret`, `getFullHeightForCaret`) | `TextDelegate` |
@@ -148,7 +152,7 @@ A range is always in the text that the app wrote, whatever other plugins do to t
 
 The spell check plugin of the example app. Finding the misspelled words is the same code in both and is left out.
 
-Painter (MVP), from `text-plugin-mvp`:
+Painter, from `text-plugin-mvp` as it is now (after the review):
 
 ```dart
 class SpellcheckLinterPlugin extends TextPlugin {
@@ -159,17 +163,18 @@ class SpellcheckLinterPlugin extends TextPlugin {
   void didUpdateText(TextDelegate delegate) => _lintDelegate(delegate);
 
   @override
-  void didRemoveText(TextDelegate delegate) {
-    delegate.foregroundPainter = null;
-    _issuesByDelegate.remove(delegate);
+  void didRemoveText(TextDelegate delegate) => _issuesByDelegate.remove(delegate);
+
+  @override
+  TextPluginPainter? buildForegroundPainter(TextDelegate delegate) {
+    final List<SpellcheckIssue>? issues = _issuesByDelegate[delegate];
+    return issues == null
+        ? null
+        : _SpellcheckSquigglePainter(delegate: delegate, issues: issues);
   }
 
   void _lintDelegate(TextDelegate delegate) {
-    final List<SpellcheckIssue> issues = _findIssues(delegate.text);
-    _issuesByDelegate[delegate] = issues;
-    delegate.foregroundPainter = issues.isEmpty
-        ? null
-        : _SpellcheckSquigglePainter(delegate: delegate, issues: issues);
+    _issuesByDelegate[delegate] = _findIssues(delegate.text);
   }
 }
 
@@ -241,7 +246,7 @@ class SpellcheckLinterPlugin extends TextPlugin {
 }
 ```
 
-Both listings are shortened from the real files (one severity instead of two, the scan in a helper). The real files are 213 lines (painter) and 184 lines (span).
+Both listings are shortened from the real files (one severity instead of two, the scan in a helper). The real files are 215 lines (painter) and 184 lines (span).
 
 What the pair shows: the painter plugin decides how the wave looks and draws it, and the span plugin can only ask for the wave that the engine has. The painter plugin has to know about boxes, paints and `shouldRepaint`. The span plugin does not.
 
@@ -250,9 +255,9 @@ What the pair shows: the painter plugin decides how the wave looks and draws it,
 A search plugin whose query changes, in both APIs:
 
 ```dart
-// Painter: give the texts that changed a new painter.
-// The framework calls shouldRepaint and repaints the text.
-delegate.backgroundPainter = _MatchPainter(matches, activeIndex);
+// Painter: say which texts changed. The framework asks the plugin for the
+// painters of each of them again, calls shouldRepaint and repaints the text.
+delegate.rebuildPainters();
 
 // Or keep one painter and give it a Listenable (a sketch). Nothing is created per change.
 _MatchPainter(...) : super(repaint: animation);
@@ -292,7 +297,7 @@ Every item points at a test, a measurement or an image.
 | S+5 | **Interaction is free in static text.** A range with a recognizer gets hit testing, the arena, the cursor, and its own semantics node with the link flag. No new code in the render objects | [Section 9](#9-stage-2-interaction) |
 | S+6 | **A screen reader can be told something else.** A hidden spoiler is spoken as "Spoiler, hidden" | `a spoiler: a screen reader hears the label` |
 | S+7 | **Inline widgets are one more field.** A ticker becomes a badge, a mention becomes a chip, in static text | Image 3; [Section 10](#10-stage-3-widgets) |
-| S+8 | **No new phase in the frame.** The post-layout callback phase and its assertion in `RenderObject` are not needed. That is PR 1 of the 16 in the implementation plan | [Section 8](#8-the-lifecycle-at-build-time) |
+| S+8 | **The lifecycle needs nothing after layout.** The painter prototype, as measured, had a callback phase after layout in the binding and an assertion for it in `RenderObject`. Since the review the painter callbacks run at the end of the layout of the text, without a phase, so this is now a small difference | [Section 8](#8-the-lifecycle-at-build-time) |
 | S+9 | **There is prior art in the framework.** The composing underline and spell check already split spans this way. A plugin decoration, the composing underline and the caret coexist | `H9` |
 | S+10 | **Typing in a field costs the same.** The span is rebuilt on every keystroke anyway | Typing in a field: 0.79 against 0.70 ms |
 | S+11 | **The app does not see it.** `RichText.text` and `RenderParagraph.text` stay the span the app made | `what code outside of the plugin sees` |
@@ -326,17 +331,17 @@ Every item points at a test, a measurement or an image.
 | P+3 | **It cannot break the text.** Shaping, line breaks, selection, semantics, the app's own spans and recognizers are untouched by construction. None of S-5 to S-9 can happen | By design |
 | P+4 | **Text fields are the same as static text.** Same API, same result | Image 1, third row |
 | P+5 | **Animation is cheap.** 40 animated highlights cost 0.26 ms a frame | Section 4.1 |
-| P+6 | **The document order is valid in a callback**, so a plugin can keep its matches sorted as texts arrive | Design doc 7.2 |
-| P+7 | **It covers every text**, also a `RichText` created directly, with no widget added to the tree | Design doc 3.5 |
+| P+6 | **The document order is valid in a callback**, so a plugin can keep its matches sorted as texts arrive | Painter design doc 7.2 |
+| P+7 | **It covers every text**, also a `RichText` created directly, with no widget added to the tree | Painter design doc 3.5 |
 
 ### 2.4 Painter: cons
 
 | # | Con | Evidence |
 | :-- | :-- | :-- |
-| P-1 | **More concepts and more machinery.** `TextPluginPainter`, `TextLayout` that is only valid during `paint`, two paint passes in two render objects, a new post-layout phase in the binding | Design doc 3.3, 3.5, 7.16 |
+| P-1 | **More concepts and more machinery.** `TextPluginPainter`, `TextLayout` that is only valid during `paint`, two paint passes in two render objects, and callbacks that have to run after layout (a new phase in the binding as measured; the end of the layout of the text since the review) | Painter design doc 3.3, 3.5, 7.16 |
 | P-2 | **It cannot change the glyphs or the layout.** No recoloring, no weight, no hidden characters, no inline widget | By design |
-| P-3 | **It cannot say anything to a screen reader or take a tap.** Stage 2 is a second design with its own hit testing and semantics code: 1,427 lines on its branch | Design doc 8 |
-| P-4 | **Widgets need a third design.** 1,845 lines on its branch | Design doc 9 |
+| P-3 | **It cannot say anything to a screen reader or take a tap.** Stage 2 is a second design with its own hit testing and semantics code: 1,427 lines on its branch | Painter design doc 8 |
+| P-4 | **Widgets need a third design.** 1,845 lines on its branch | Painter design doc 9 |
 | P-5 | **A match across styled runs is drawn box by box.** With a border, the seams between bold, italic and a larger size show. A plugin has to merge boxes itself to avoid this | Image 1, last row |
 | P-6 | **Plugins are longer**, because each has a painter class with its own `shouldRepaint` | S+1 |
 | P-7 | **A decoration from a callback only works because paint comes after layout.** The same timing cannot support anything that affects layout later | [Section 8](#8-the-lifecycle-at-build-time) |
@@ -944,9 +949,9 @@ This timing belongs to spans. It does not carry over to the painter, whose callb
 | A link in a `SelectionArea` | Works only with a recognizer that stays out of the arena without a modifier key. An ordinary one takes the double click | `an ordinary tap recognizer on a span takes the double click` |
 | Hiding the `||` of a spoiler | Works. A painter cannot | `a spoiler: the delimiters take no room` |
 
-Against the annotation design of the painter stage 2, as the design doc describes it (that branch was not run for this report):
+Against the annotation design of the painter stage 2, as the painter design doc describes it (that branch was not run for this report):
 
-| | Annotations (design doc, Section 8) | Spans |
+| | Annotations (painter design doc, Section 8) | Spans |
 | :-- | :-- | :-- |
 | New hit testing, cursor and semantics code | Yes | None |
 | Link in an editable field | Yes | No |
@@ -983,11 +988,29 @@ The S3 here is a small rebuild of the design on `text-plugin-with-widget-rebased
 
 ---
 
-## 11. How to choose
+## 11. The decision
 
-Three shapes are coherent.
+**Composable Text Plugins will be built on inline spans: Shape 2 below.**
 
-**Shape 1: painter for stage 1, then the annotation and host designs.** This is the current RFC. It is the choice if decoration has to be cheap at any page size, has to look designed, and must never be able to disturb the app's text. Its price is three mechanisms over three stages and the largest API.
+Why:
+
+1. **The API is cleaner. This is the main reason.** A plugin author learns one data class (S+1). The painter design needs a painter class, a layout object that is only valid during paint, and then two more designs for interaction and for widgets (P-1, P-3, P-4). With spans the same data class restyles a range, makes it tappable, gives it a label and puts a widget in the line (S+2 to S+7).
+2. **`TextSpan` itself gets better.** What a plugin needs from spans, any app that restyles a range of text needs too. Two cases so far: `RenderParagraph` no longer drops the selection when a span is split and no character changed (S-13), and the missed cache hit in SkParagraph ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244)) costs every app that changes the style of a range. Work on the painter design would have improved only plugins.
+3. **Performance is no longer a reason against it, up to a limit.** With the engine fix, 100 paragraphs that get a new highlight in one frame cost 9 ms instead of 24 ms ([Section 4.10](#410-measured-with-the-engine-fix)). The limit is the size of the engine's cache, 128 paragraphs: 300 paragraphs in one frame are not faster with the fix.
+
+What is given up, and what is planned for it:
+
+| Given up | Plan |
+| :-- | :-- |
+| The cheapest change, a repaint (P+1, S-1 to S-3) | The engine fix, which is in review and has not landed. For more texts than the cache holds, a plugin spreads the work over frames ([Section 4.6](#46-when-does-it-matter)). The framework painting background highlights itself is a further step that was tried ([Section 4.9](#49-experiment-the-framework-paints-the-highlight)) |
+| Any shape (P+2, S-4) | A richer decoration on a span. Not designed and not built |
+| The app's text cannot be broken (P+3, S-5 to S-9) | The merge handles each known trap and has a test for each. A decoration that changes the font still moves the text and can break joined scripts. That stays a rule for plugin authors |
+| Text fields like any other text (P+4, S-10) | Open. Decoration works in a field. A recognizer and an inline widget do not |
+| The document order in a callback (P+6, S-15) | A plugin sorts on demand. The active-match color can be stale for one frame ([Section 8](#8-the-lifecycle-at-build-time)) |
+
+The three shapes that were considered:
+
+**Shape 1: painter for stage 1, then the annotation and host designs.** This was the RFC when this report was written. It is the choice if decoration has to be cheap at any page size, has to look designed, and must never be able to disturb the app's text. Its price is three mechanisms over three stages and the largest API.
 
 **Shape 2: spans for stages 1 and 2, a host for stage 3.** One data class covers decoration and interaction. It is the choice if the value of text plugins is mainly "restyle and annotate text with almost no new API", pages that are fully mounted are of moderate size, and a plugin that changes hundreds of texts can be expected to spread the work. Its price is S-1 to S-3 on big pages, flat shapes, and the limits in text fields. It would still need something else for links in editable fields and for focus.
 
@@ -1005,7 +1028,7 @@ What tips the choice:
 | Links, cursors and labels in static text soon, without a second design | Span |
 | Text fields treated like any other text | Painter, plus its stage 2 and 3 |
 
-My reading, as an opinion and not as a result: the measurements at app size remove performance as a reason to rule spans out, and the images and the shaping tests show that the real differences are elsewhere. The two strongest arguments for the painter are now P+3 (it cannot break the text) and P+2 (shapes). The two strongest for spans are S+1 (size of the idea) and S+2 to S+6 (reach). Shape 3 is the one I would want to see tried next, because the two lists barely overlap.
+Shape 3 was not chosen because the framework would carry both mechanisms and a plugin author would have to know which to use, which gives back the main gain of Shape 2. It stays possible later: a painter can be added next to decorations without changing them, as long as no decoration replaces text.
 
 ---
 
@@ -1021,7 +1044,7 @@ Not done, against the plan:
 | The "undecorated span" property | Replaced by keeping the selectable fragments when the plain text is unchanged |
 | Option B decorates in `performLayout` | It decorates when the text or the plugins are set, and at the start of the next frame when a plugin asks |
 | Port the stage 2 plugins and the stage 3 host from their branches | Rewritten for the span API. The host is a small rebuild, Option A only |
-| All three defects of design doc 9.4 re-tested | One of three |
+| All three defects of painter design doc 9.4 re-tested | One of three |
 | A match across the ellipsis; the labelled-span test at widget level | Not done |
 | `Paint` shaders | Only the stroked-background trick, in an image |
 | The demo app shows the new plugins | Not added to `main.dart`. They are in tests only |
@@ -1030,8 +1053,8 @@ Not done, against the plan:
 Where it can be wrong:
 
 - **Every number outside of Section 4.10 was measured before the engine fix.** A fix for the missed cache hit ([flutter/flutter#197244](https://github.com/flutter/flutter/issues/197244)) is in review. Section 4.10 measures a hand backport of it on a local build, for some cases, once. When the fix reaches Flutter, the numbers for a new highlight in the other sections will be too high for pages on which no more than 128 texts change together.
-
-- **The cases by number of matches (Section 4.8) were run for the painter and Option A only**, once each. The quadratic step of the merge that they found was not fixed, so the numbers for one paragraph with 1,000 matches are about a third too high for the span approach.
+- **The painter numbers are from the painter API before its review.** The API changed afterwards (see the note at the top), and the benchmark was not run again on it.
+- **The cases by number of matches (Section 4.8) were run for the painter and Option A only**, once each. The quadratic step of the merge that they found is not fixed on this branch (it is on `text-plugin-span-1`, which was not benchmarked), so the numbers for one paragraph with 1,000 matches are about a third too high for the span approach.
 - **One run per number**, with the variance stated in [Section 4](#4-performance). No low-end device, no web, no mobile.
 - **The profiler sees the UI thread only.** Time on the raster thread is not in any number of Section 4. A text with highlights is more draw calls, so the raster side may differ too. It was not measured.
 - **The split into Dart side and engine side is by the function at the top of the stack.** A sample in `malloc` that the engine called counts as engine. A sample in a VM stub counts as Dart. The sampling period is 1 ms, so a case of 0.02 ms a round is resolved only because the loop runs it many thousands of times.
@@ -1039,22 +1062,21 @@ Where it can be wrong:
 - **macOS App Nap spoiled several runs** before it was found: the app ran ten times slower when its window was covered or the display was asleep. Those runs were thrown away. A run is trusted here only if its `summary.tsv` shows about 3,000 samples or more for every case.
 - **The loops repeat the same change many times.** A loop that alternates between two queries would have everything in the cache after the first round. The "new highlights" cases therefore walk through a list of different queries, and the "shown before" cases alternate on purpose. The stress cases alternate between two queries and rely on changing more texts than the cache holds. At N=1,000 that is 200 paragraphs against 128 entries, so a part of them may have been found in the cache and that number may be somewhat low. A real session is somewhere between the two.
 - **The images are from the test engine**, not from the demo app on a screen. They are real font rendering, at one size, on a white background.
-- **The painter stage 2 and stage 3 columns are from the design doc**, not from running those branches.
+- **The painter stage 2 and stage 3 columns are from the painter design doc**, not from running those branches.
 - **The lines-of-code comparison is rough.**
 - **The batching in Section 4.6 is a sketch.** It does not order the work by what is visible.
 - **A pre-existing failure.** `text_field_test.dart`, "text selection style 1", fails a golden comparison by 7.04 % on this branch and identically on `text-plugin-mvp`. It was not investigated.
 
 ---
 
-## 13. Proposed changes to the design doc
+## 13. What happens next
 
-These are proposals. The design doc was not edited.
-
-- **A new section "Why not decorate through `InlineSpan`?"**, with the summary table of [Section 0](#0-summary), the two images, the app-size numbers of [Section 4.1](#41-every-case-time-dart-side-engine-side) and the table of [Section 5](#5-what-a-span-split-does-to-the-text). It answers the most likely first question of a reviewer, in both directions.
-- **Section 3.6 (search plugin), a note on P-5**: a match across styled runs is painted box by box, and the plugin should merge adjacent boxes on a line before it draws a border. The image shows why.
-- **Section 8 (stage 2)**: add the two cases that are tests here and not yet on the annotation branch (the second tap on a spoiler over a link; an ordinary tap recognizer taking the double click in a `SelectionArea`), and the open question whether an annotation in static text could be implemented by giving the span a recognizer, cursor and label.
-- **Section 9 (stage 3)**: a paragraph "Why not `WidgetSpan`?" with the table of [Section 10](#10-stage-3-widgets); the anchor with an `OverlayPortal` as a way to get a floating menu in static text with no framework change; and per-text invalidation as the fix for the first defect of 9.4.
-- **Section 7.2 (why the callbacks run after layout)**: one sentence that the opposite was tried for spans, and what it cost.
+- **The design.** [text_plugins_design_doc.md](./text_plugins_design_doc.md) on this branch describes the span design. RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) is being rewritten from it, with the painter design as the alternative that was considered.
+- **The plan.** [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md): 14 pull requests. The first two are ready as branches on top of `master` and are not sent for review yet:
+  - `text-plugin-span-1`: `TextSpanDecoration` with a range and a style, and the merge `decorateTextSpan`. The merge is rewritten there and no longer has the quadratic step of [Section 4.8](#48-by-the-number-of-matches).
+  - `text-plugin-span-2`: `RenderParagraph` keeps the selection when a span changes and the plain text does not (S-13).
+- **The engine fix.** [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696) is in review. The performance argument of [Section 11](#11-the-decision) depends on it landing and reaching Flutter.
+- **Open.** A richer decoration for shapes (S-4), interaction in text fields (S-10), keyboard focus for a tappable range (S-11), and a screen-reader test of find-in-page.
 
 ---
 
