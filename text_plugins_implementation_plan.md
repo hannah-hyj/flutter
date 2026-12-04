@@ -4,10 +4,10 @@
 **Design:** RFC 170, [flutter/rfc#35](https://github.com/flutter/rfc/pull/35), called "the RFC". [text_plugins_design_doc.md](./text_plugins_design_doc.md) on this branch is its earlier form. Evidence: [text_plugins_inline_span_report.md](./text_plugins_inline_span_report.md), called "the report".
 **Prototype branch:** `text-plugin-mvp-inline-span`, cut from the painter prototype at `0d2e3bd20d2`, which is based on `upstream/master` at `e71a5b5d8ba`.
 **Tracking issue to link from every PR:** [flutter/flutter#197904](https://github.com/flutter/flutter/issues/197904), which lists the 14 PRs. The request that find-in-page answers is [flutter/flutter#65504](https://github.com/flutter/flutter/issues/65504) (Ctrl+F support, finding text on a page, even when scrolled off screen). PR 12 is the one that addresses it.
-**Open PRs:** PR 1 is [flutter/flutter#197903](https://github.com/flutter/flutter/pull/197903), a draft.
+**Open PRs, all drafts:** PR 1 is [flutter/flutter#197903](https://github.com/flutter/flutter/pull/197903), PR 2 is [flutter/flutter#197908](https://github.com/flutter/flutter/pull/197908) and PR 3 is [flutter/flutter#197910](https://github.com/flutter/flutter/pull/197910). PR 2 is stacked on PR 1, and PR 3 on PR 2.
 
 > [!IMPORTANT]
-> The inline-span design was chosen on 2026-12-02, and RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) now describes it. PR 1 is open as a draft. Two of the PRs exist as branches on top of `master`: [`text-plugin-span-TextSpanDecoration`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextSpanDecoration) (PR 1) and [`text-plugin-span-keep-selection`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-keep-selection) (PR 7).
+> The inline-span design was chosen on 2026-12-02, and RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) now describes it. PRs 1, 2 and 3 are open as drafts, on the branches `text-plugin-span-TextSpanDecoration`, `text-plugin-span-TextPlugin` and `text-plugin-span-RenderParagraph`. Two of the PRs exist as branches on top of `master`: [`text-plugin-span-TextSpanDecoration`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextSpanDecoration) (PR 1) and [`text-plugin-span-keep-selection`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-keep-selection) (PR 7).
 
 ---
 
