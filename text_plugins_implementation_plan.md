@@ -35,7 +35,7 @@ The prototype is one branch. Stage 1 lands as **14 small PRs in sequence**, afte
 
 | Priority | PR | Title | Layer | ~Code / ~Test lines | Depends on |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| **P0** | **1** | `TextSpanDecoration` and `decorateTextSpan` | painting | 350 / 500 | |
+| **P0** | **1** | `TextSpanDecoration` and its merge, `applyAll` | painting | 350 / 500 | |
 | **P0** | **2** | `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin` | rendering | 500 / 300 | 1 |
 | **P0** | **3** | `RenderParagraph` adopts the mixin | rendering | 80 / 200 | 2 (and 7, see below) |
 | **P0** | **4** | `RenderEditable` adopts the mixin | rendering | 90 / 180 | 2 |
@@ -158,10 +158,10 @@ Not verified: anything on the web engine or on a mobile device. `text_field_test
 | D4 | **The stale frame of the active match** (RFC, Section 7.1): accept it, never move the active match by itself, or something else | It decides what `SearchInPagePlugin` does in PR 12 | Open, and smaller than it was. Tests of 2026-12-03 leave it in two situations: a text that appears, and the active match moving to another text. Typing, animation and a text that changes in every frame are right |
 | D5 | **Two plugins on one range** (RFC, Section 7.2): is "the later one wins" the rule for stage 1? | It is part of the contract of the merge in PR 1 | Open. The prototype has that rule |
 | D6 | **Paint-only and layout-changing styles**: one `style` field, or a way to tell them apart | It is the public shape of `TextSpanDecoration` in PR 1 | Open |
-| D8 | **A span of the app with a semantics label.** It is not split, so a decoration on a part of it applies to all of it (RFC, Section 3.6) | It is part of the contract of the merge in PR 1 | Open. A possible solution is built and is up as a draft, [flutter/flutter#197906](https://github.com/flutter/flutter/pull/197906): see below |
+| D8 | **A span of the app that is one unit: a recognizer, hover callbacks, a semantics label or a semantics identifier.** It is not split, so a decoration on a part of it applies to all of it (RFC, Section 3.6) | It is part of the contract of the merge in PR 1 | Open. A possible solution is built and is up as a draft, [flutter/flutter#197906](https://github.com/flutter/flutter/pull/197906): see below |
 | D7 | **Find-in-page and screen readers.** A reviewer of the RFC asked what assistive technology needs from find-in-page. If it needs semantics for a range, stage 1 is not enough alone | It can gate stage 1 for either design | Not tested yet |
 
-**A possible solution for D8, not one of the 14 PRs.** [flutter/flutter#197906](https://github.com/flutter/flutter/pull/197906) (branch `text-plugin-span-semantics-label-for-children`) lets a `TextSpan` that has children and no text carry a `semanticsLabel` or a `semanticsIdentifier`, which then stands for the text of its children. With it, the merge can split a labelled span and put the pieces under one span that has the label, so a highlight covers only its range and assistive technology still gets the text as one unit. That change of the merge is on the prototype, with tests, and not on the branch of PR 1. It is a change to `TextSpan` itself, so it waits for a review of the idea. If it is accepted, it should land before PR 1.
+**A possible solution for D8, not one of the 14 PRs.** [flutter/flutter#197906](https://github.com/flutter/flutter/pull/197906) (branch `text-plugin-span-semantics-label-for-children`) lets a `TextSpan` that has children and no text carry a `semanticsLabel` or a `semanticsIdentifier`, which then stands for the text of its children. With it, the merge can split a labelled span and put the pieces under one span that has the label, so a highlight covers only its range and assistive technology still gets the text as one unit. That change of the merge is on the prototype, with tests, and not on the branch of PR 1. The draft covers the label and the identifier. A recognizer and hover callbacks need the same and do not have it yet. It is a change to `TextSpan` itself, so it waits for a review of the idea. If it is accepted, it should land before PR 1.
 
 D1 is decided. D2 is the gate that is left: PR 12 should not ship before the fix is in Flutter. D5, D6 and D8 can be decided in the review of PR 1, but changing them later is a breaking change.
 
@@ -203,21 +203,21 @@ Done on 2026-12-03 beyond this list, each with a test:
 
 Each entry says what it contains, what is left out, and how to tell that it is right. The entries are in the order of priority: P0, then P1, then P2.
 
-### PR 1: `TextSpanDecoration` and `decorateTextSpan`
+### PR 1: `TextSpanDecoration` and its merge, `applyAll`
 
 **Priority: P0.**
 
-**Contains.** `painting/text_span_decoration.dart`: the class with `range` and `style`, `decorateTextSpan`, and `DecoratedTextSpan` with the span. The export in `painting.dart`.
+**Contains.** `painting/text_span_decoration.dart`: the class with `range` and `style`, and its static method `applyAll(span, decorations)`, which is the merge and returns the decorated span. There is no `DecoratedTextSpan`: the offset mapping that stage 3 needs will be a second method. The export in `painting.dart`.
 
 **Left out.** The other fields and the offset mapping. They come with stages 2 and 3.
 
-**The contract to review** (RFC, Section 3.6): the structure of the tree is kept; the app's span is not changed, and is returned by identity if nothing touches it; recognizer, cursor and hover callbacks of the app are copied to every piece; a span with a semantics label or identifier is not split; a range that cuts a surrogate pair is moved; a later decoration wins for the same field (D5).
+**The contract to review** (RFC, Section 3.6): the structure of the tree is kept; the app's span is not changed, and is returned by identity if nothing touches it; a span of the app that is one unit is not split, and a decoration on a part of it applies to all of it: a span with a recognizer, `onEnter`, `onExit`, a semantics label or a semantics identifier (D8); a mouse cursor is copied to every piece; a range that is not valid fails an assertion; a range that cuts a surrogate pair is moved; a later decoration wins for the same field (D5).
 
 **Tests.** The stage 1 tests of `text_span_decoration_test.dart` and all of `text_span_decoration_shaping_test.dart`.
 
 **Why first.** It is a pure function. It does not need a plugin, a render object or a widget.
 
-**State.** The branch `text-plugin-span-TextSpanDecoration` has it on current master, with the merge written again for `range` and `style` only, and 19 tests. The shaping tests are not on that branch: they need macOS system fonts. One test in the test font is there in their place. Open for this PR: D5, D6 and D8.
+**State.** The branch `text-plugin-span-TextSpanDecoration` has it on current master, with the merge written again for `range` and `style` only, as one sweep over the text, and 25 tests. The code has a TODO with the link to [flutter/flutter#197907](https://github.com/flutter/flutter/issues/197907) at the rule for one unit. The shaping tests are not on that branch: they need macOS system fonts. One test in the test font is there in their place. Open for this PR: D5, D6 and D8.
 
 ### PR 2: `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin`
 
