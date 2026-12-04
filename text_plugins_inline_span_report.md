@@ -1194,7 +1194,7 @@ Where it can be wrong:
 ## 13. What happens next
 
 - **The design.** [text_plugins_design_doc.md](./text_plugins_design_doc.md) on this branch describes the span design. RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) is being rewritten from it, with the painter design as the alternative that was considered.
-- **The plan.** [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md): 14 pull requests, numbered in the order of priority. Two are ready as branches on top of `master` (PR 1 and PR 7) and are not sent for review yet:
+- **The plan.** [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md): 13 pull requests, numbered in the order of priority. PRs 1 and 2 are open as drafts. Two are branches on top of `master` (PR 1 and PR 6):
   - `text-plugin-span-TextSpanDecoration`: `TextSpanDecoration` with a range and a style, and the merge `decorateTextSpan`. The merge is rewritten there and no longer has the quadratic step of [Section 4.8](#48-by-the-number-of-matches).
   - `text-plugin-span-keep-selection`: `RenderParagraph` keeps the selection when a span changes and the plain text does not (S-13).
 - **The engine fix.** [Skia change 1440696](https://skia-review.googlesource.com/c/skia/+/1440696) is in review. The performance argument of [Section 11](#11-the-decision) depends on it landing and reaching Flutter.
