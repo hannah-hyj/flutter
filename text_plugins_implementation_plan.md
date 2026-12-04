@@ -4,10 +4,10 @@
 **Design:** RFC 170, [flutter/rfc#35](https://github.com/flutter/rfc/pull/35), called "the RFC". [text_plugins_design_doc.md](./text_plugins_design_doc.md) on this branch is its earlier form. Evidence: [text_plugins_inline_span_report.md](./text_plugins_inline_span_report.md), called "the report".
 **Prototype branch:** `text-plugin-mvp-inline-span`, cut from the painter prototype at `0d2e3bd20d2`, which is based on `upstream/master` at `e71a5b5d8ba`.
 **Tracking issue to link from every PR:** [flutter/flutter#197904](https://github.com/flutter/flutter/issues/197904), which lists the 13 PRs. The request that find-in-page answers is [flutter/flutter#65504](https://github.com/flutter/flutter/issues/65504) (Ctrl+F support, finding text on a page, even when scrolled off screen). PR 11 is the one that addresses it.
-**Open PRs, both drafts:** PR 1 is [flutter/flutter#197903](https://github.com/flutter/flutter/pull/197903) and PR 2 is [flutter/flutter#197908](https://github.com/flutter/flutter/pull/197908), which is stacked on PR 1. PR 2 was two PRs until 2026-12-04: [flutter/flutter#197910](https://github.com/flutter/flutter/pull/197910), in which `RenderParagraph` adopts the mixin, is closed and its commits are in PR 2.
+**Open PRs, all drafts:** PR 1 is [flutter/flutter#197903](https://github.com/flutter/flutter/pull/197903). PR 2 is [flutter/flutter#197908](https://github.com/flutter/flutter/pull/197908), which is stacked on PR 1. PR 6 is [flutter/flutter#197963](https://github.com/flutter/flutter/pull/197963), which does not depend on the others. PR 2 was two PRs until 2026-12-04: [flutter/flutter#197910](https://github.com/flutter/flutter/pull/197910), in which `RenderParagraph` adopts the mixin, is closed and its commits are in PR 2.
 
 > [!IMPORTANT]
-> The inline-span design was chosen on 2026-12-02, and RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) now describes it. PRs 1 and 2 are open as drafts, on the branches [`text-plugin-span-TextSpanDecoration`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextSpanDecoration) and [`text-plugin-span-TextPlugin`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextPlugin). PR 6 exists as a branch on top of `master` and has no pull request yet: [`text-plugin-span-keep-selection`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-keep-selection).
+> The inline-span design was chosen on 2026-12-02, and RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) now describes it. PRs 1 and 2 are open as drafts, on the branches [`text-plugin-span-TextSpanDecoration`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextSpanDecoration) and [`text-plugin-span-TextPlugin`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextPlugin). PR 6 is open as a draft too, [flutter/flutter#197963](https://github.com/flutter/flutter/pull/197963), on the branch [`text-plugin-span-keep-selection`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-keep-selection).
 
 ---
 
@@ -40,7 +40,7 @@ The prototype is one branch. Stage 1 lands as **13 PRs in sequence**, after one 
 | **P0** | **3** | `TextPluginScope`, `RichText` passes the plugins, exports, first sample | widgets | 300 / 350 | 2 (and 6, see below) |
 | P1, text fields | **4** | `RenderEditable` adopts the mixin | rendering | 90 / 180 | 2 |
 | P1, text fields | **5** | `EditableText` passes the plugins, and the obscured-text rule | widgets | 40 / 120 | 3, 4 |
-| P1, bug | **6** | `RenderParagraph` keeps the selection when only the styles of its span change | rendering | 40 / 80 | |
+| P1, bug | **6** | `RenderParagraph` keeps the selection when only the styles of its span change | rendering | 15 / 45 | |
 | P1, bug | **7** | `Icon` opts out of ambient text plugins | widgets | 5 / 30 | 3 |
 | P1, bug | **8** | Covered routes: `TextPluginSuspension` in `Overlay` | widgets | 80 / 130 | 3 |
 | P1 | **9** | Document order: `TextPlugin.compareDocumentOrder` and `sortInDocumentOrder` | rendering | 150 / 150 | 2 |
@@ -68,7 +68,7 @@ Three rules for the order in which they land:
 
 The PRs are numbered in the order of priority. They were renumbered on 2026-12-04, when two PRs became one (the mixin and `RenderParagraph`, now PR 2) and text fields became P1. In the numbering of 2026-12-03 these were PRs 1, 2 and 3, 5, 4, 6, 7, 8, 9, 10, 11, 12, 13 and 14.
 
-The line counts are rough estimates from the prototype. Those of PR 1 and PR 2 are counted on their branches.
+The line counts are rough estimates from the prototype. Those of PR 1, PR 2 and PR 6 are counted on their branches.
 
 Two differences from the plan for the painter design shape this sequence:
 
@@ -160,10 +160,10 @@ Not verified: anything on the web engine or on a mobile device. `text_field_test
 | D4 | **The stale frame of the active match** (RFC, Section 7.1): accept it, never move the active match by itself, or something else | It decides what `SearchInPagePlugin` does in PR 11 | Open, and smaller than it was. Tests of 2026-12-03 leave it in two situations: a text that appears, and the active match moving to another text. Typing, animation and a text that changes in every frame are right |
 | D5 | **Two plugins on one range** (RFC, Section 7.2): is "the later one wins" the rule for stage 1? | It is part of the contract of the merge in PR 1 | Open. The prototype has that rule |
 | D6 | **Paint-only and layout-changing styles**: one `style` field, or a way to tell them apart | It is the public shape of `TextSpanDecoration` in PR 1 | Open |
-| D8 | **A span of the app that is one unit: a recognizer, hover callbacks, a semantics label or a semantics identifier.** It is not split, so a decoration on a part of it applies to all of it (RFC, Section 3.6) | It is part of the contract of the merge in PR 1 | Open. For the label and the identifier a possible solution is built and is up as a draft, [flutter/flutter#197906](https://github.com/flutter/flutter/pull/197906): see below. For a recognizer and hover callbacks there is the issue [flutter/flutter#197960](https://github.com/flutter/flutter/issues/197960) and no draft |
+| D8 | **A span of the app that is one unit: a recognizer, hover callbacks, a semantics label or a semantics identifier.** It is not split, so a decoration on a part of it applies to all of it (RFC, Section 3.6) | It is part of the contract of the merge in PR 1 | Open. For the label and the identifier a possible solution is built and is up as a draft, [flutter/flutter#197906](https://github.com/flutter/flutter/pull/197906): see below. For a recognizer and hover callbacks there is the issue [flutter/flutter#197960](https://github.com/flutter/flutter/issues/197960) and the draft [flutter/flutter#197961](https://github.com/flutter/flutter/pull/197961) |
 | D7 | **Find-in-page and screen readers.** A reviewer of the RFC asked what assistive technology needs from find-in-page. If it needs semantics for a range, stage 1 is not enough alone | It can gate stage 1 for either design | Not tested yet |
 
-**A possible solution for D8, not one of the 13 PRs.** [flutter/flutter#197906](https://github.com/flutter/flutter/pull/197906) (branch `text-plugin-span-semantics-label-for-children`) lets a `TextSpan` that has children and no text carry a `semanticsLabel` or a `semanticsIdentifier`, which then stands for the text of its children. With it, the merge can split a labelled span and put the pieces under one span that has the label, so a highlight covers only its range and assistive technology still gets the text as one unit. That change of the merge is on the prototype, with tests, and not on the branch of PR 1. The draft covers the label and the identifier, which is [flutter/flutter#197907](https://github.com/flutter/flutter/issues/197907). A recognizer and hover callbacks need the same. That is an issue of its own, [flutter/flutter#197960](https://github.com/flutter/flutter/issues/197960), because it changes which span answers a tap. It has no draft. It is a change to `TextSpan` itself, so it waits for a review of the idea. If it is accepted, it should land before PR 1.
+**A possible solution for D8, not one of the 13 PRs.** [flutter/flutter#197906](https://github.com/flutter/flutter/pull/197906) (branch `text-plugin-span-semantics-label-for-children`) lets a `TextSpan` that has children and no text carry a `semanticsLabel` or a `semanticsIdentifier`, which then stands for the text of its children. With it, the merge can split a labelled span and put the pieces under one span that has the label, so a highlight covers only its range and assistive technology still gets the text as one unit. That change of the merge is on the prototype, with tests, and not on the branch of PR 1. The draft covers the label and the identifier, which is [flutter/flutter#197907](https://github.com/flutter/flutter/issues/197907). A recognizer and hover callbacks need the same. That is an issue of its own, [flutter/flutter#197960](https://github.com/flutter/flutter/issues/197960), because it changes which span answers a tap. Its draft is [flutter/flutter#197961](https://github.com/flutter/flutter/pull/197961). It is a change to `TextSpan` itself, so it waits for a review of the idea. If it is accepted, it should land before PR 1.
 
 D1 is decided. D2 is the gate that is left: PR 11 should not ship before the fix is in Flutter. D5, D6 and D8 can be decided in the review of PR 1, but changing them later is a breaking change.
 
@@ -275,7 +275,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Tests.** A selection survives a change of the span that keeps the plain text. Independent of everything else.
 
-**State.** The branch `text-plugin-span-keep-selection` has it on current master, with a test that fails without the change. On that branch it applies to every `RenderParagraph`. On the prototype it applied only to a text with plugins.
+**State.** Open as a draft, [flutter/flutter#197963](https://github.com/flutter/flutter/pull/197963), which fixes [flutter/flutter#197962](https://github.com/flutter/flutter/issues/197962). That issue describes the bug for an app without text plugins. The branch `text-plugin-span-keep-selection` has it on top of master, with a test that fails without the change. On that branch it applies to every `RenderParagraph`. On the prototype it applied only to a text with plugins.
 
 ### PR 7: `Icon` opts out of ambient text plugins
 
