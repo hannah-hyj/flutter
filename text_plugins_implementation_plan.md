@@ -38,9 +38,9 @@ The prototype is one branch. Stage 1 lands as **14 small PRs in sequence**, afte
 | **P0** | **1** | `TextSpanDecoration` and its merge, `applyAll` | painting | 350 / 500 | |
 | **P0** | **2** | `TextPlugin`, `TextDelegate`, `TextDelegateHostMixin` | rendering | 500 / 300 | 1 |
 | **P0** | **3** | `RenderParagraph` adopts the mixin | rendering | 80 / 200 | 2 (and 7, see below) |
-| **P0** | **4** | `RenderEditable` adopts the mixin | rendering | 90 / 180 | 2 |
+| P1, text fields | **4** | `RenderEditable` adopts the mixin | rendering | 90 / 180 | 2 |
 | **P0** | **5** | `TextPluginScope`, `RichText` passes the plugins, exports, first sample | widgets | 300 / 350 | 3 |
-| **P0 and P1** | **6** | `EditableText` passes the plugins (P0), and the obscured-text rule (P1) | widgets | 40 / 120 | 4, 5 |
+| P1, text fields | **6** | `EditableText` passes the plugins, and the obscured-text rule | widgets | 40 / 120 | 4, 5 |
 | P1, bug | **7** | `RenderParagraph` keeps the selection when only the styles of its span change | rendering | 40 / 80 | |
 | P1, bug | **8** | `Icon` opts out of ambient text plugins | widgets | 5 / 30 | 5 |
 | P1, bug | **9** | Covered routes: `TextPluginSuspension` in `Overlay` | widgets | 80 / 130 | 5 |
@@ -52,19 +52,20 @@ The prototype is one branch. Stage 1 lands as **14 small PRs in sequence**, afte
 
 **Priorities.**
 
-- **P0, the core.** What a plugin needs to decorate a text at all: the data class and the merge, the plugin interface, the two render objects, and the scope. Six PRs. After PRs 1, 2, 3 and 5 a plugin works end to end on static text.
-- **P1.** Bugs that must not ship unfixed, and what find-in-page needs on top of the core.
+- **P0, the core.** What a plugin needs to decorate static text: the data class and the merge, the plugin interface, `RenderParagraph`, and the scope. Four PRs: 1, 2, 3 and 5. After them a plugin works end to end on static text.
+- **P1.** Text fields, bugs that must not ship unfixed, and what find-in-page needs on top of the core.
+  - *Text fields.* Everything that touches `RenderEditable` and `EditableText`: the render object adopts the mixin (PR 4), and the widget passes the plugins, with the obscured-text rule (PR 6). It was P0 until 2026-12-04. The core is reviewed and landed on static text first, and text fields follow. Until PR 6 lands, a plugin does not see the text of a text field.
   - *Bugs.* Each is wrong behavior for every app that adds a scope: a highlight clears the selection of the user (PR 7), every icon is given to plugins as a text of one character (PR 8), and a search counts matches in routes that cannot be seen (PR 9).
   - *Find-in-page.* Document order (PR 10), scrolling to a match (PR 11) and the plugin itself (PR 12).
 - **P2.** Optional, and off by default: content of lazy lists that is not built yet (PRs 13 and 14).
 
 Three rules for the order in which they land:
 
-1. **The obscured-text rule lands with PR 6, not after it.** It is a P1 by kind, but without it a plugin can read a password field from the moment `EditableText` passes its plugins.
+1. **The obscured-text rule lands with PR 6, not after it.** Without it a plugin can read a password field from the moment `EditableText` passes its plugins.
 2. **PR 7 lands before PR 3.** PR 3 compiles and works without it, but a decoration then clears the selection. PR 7 is small and independent, so it can go first.
 3. **PRs 8 and 9 land right after PR 5.** Their bugs show from the moment a scope exists.
 
-The PRs are numbered in the order of priority. They were renumbered on 2026-12-03. In the earlier numbering these were PRs 1, 3, 6, 7, 8, 9, 2, 10, 11, 4, 5, 14, 12 and 13.
+The PRs were numbered in the order of priority on 2026-12-03. PRs 4 and 6 became P1 on 2026-12-04 and kept their numbers, because PRs 1, 2 and 3 are open under theirs, so the numbers are no longer strictly in the order of priority. In the earlier numbering these were PRs 1, 3, 6, 7, 8, 9, 2, 10, 11, 4, 5, 14, 12 and 13.
 
 The line counts are rough estimates from the prototype.
 
@@ -201,7 +202,7 @@ Done on 2026-12-03 beyond this list, each with a test:
 
 ## 6. The PRs
 
-Each entry says what it contains, what is left out, and how to tell that it is right. The entries are in the order of priority: P0, then P1, then P2.
+Each entry says what it contains, what is left out, and how to tell that it is right. The entries are in the order of their numbers. PRs 4 and 6 are P1, the others are in the order of priority: P0, then P1, then P2.
 
 ### PR 1: `TextSpanDecoration` and its merge, `applyAll`
 
@@ -241,7 +242,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 ### PR 4: `RenderEditable` adopts the mixin
 
-**Priority: P0.**
+**Priority: P1, text fields.**
 
 **Contains.** The same for `RenderEditable`. A change that only changes colors and text decorations is a repaint.
 
@@ -259,7 +260,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 ### PR 6: `EditableText` passes the plugins, and the obscured-text rule
 
-**Priority: P0 for passing the plugins, P1 for the obscured-text rule.**
+**Priority: P1, text fields.**
 
 **Contains.** `EditableText` passes the plugins to `RenderEditable`. With `obscureText` it passes none, neither those of the scope nor its own.
 
