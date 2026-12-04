@@ -3,10 +3,11 @@
 **Status:** written 2026-12-01, brought up to date on 2026-12-03. It replaces, on this branch, the plan for the painter design. That plan is on `text-plugin-mvp`.
 **Design:** RFC 170, [flutter/rfc#35](https://github.com/flutter/rfc/pull/35), called "the RFC". [text_plugins_design_doc.md](./text_plugins_design_doc.md) on this branch is its earlier form. Evidence: [text_plugins_inline_span_report.md](./text_plugins_inline_span_report.md), called "the report".
 **Prototype branch:** `text-plugin-mvp-inline-span`, cut from the painter prototype at `0d2e3bd20d2`, which is based on `upstream/master` at `e71a5b5d8ba`.
-**Tracking issue to link from every PR:** [flutter/flutter#65504](https://github.com/flutter/flutter/issues/65504) (Ctrl+F support, finding text on a page, even when scrolled off screen)
+**Tracking issue to link from every PR:** [flutter/flutter#197904](https://github.com/flutter/flutter/issues/197904), which lists the 14 PRs. The request that find-in-page answers is [flutter/flutter#65504](https://github.com/flutter/flutter/issues/65504) (Ctrl+F support, finding text on a page, even when scrolled off screen). PR 12 is the one that addresses it.
+**Open PRs:** PR 1 is [flutter/flutter#197903](https://github.com/flutter/flutter/pull/197903), a draft.
 
 > [!IMPORTANT]
-> The inline-span design was chosen on 2026-12-02, and RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) now describes it. Nothing in this plan has been opened as a PR. Two of the PRs exist as branches on top of `master`: [`text-plugin-span-TextSpanDecoration`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextSpanDecoration) (PR 1) and [`text-plugin-span-keep-selection`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-keep-selection) (PR 7).
+> The inline-span design was chosen on 2026-12-02, and RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) now describes it. PR 1 is open as a draft. Two of the PRs exist as branches on top of `master`: [`text-plugin-span-TextSpanDecoration`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-TextSpanDecoration) (PR 1) and [`text-plugin-span-keep-selection`](https://github.com/hannah-hyj/flutter/tree/text-plugin-span-keep-selection) (PR 7).
 
 ---
 
