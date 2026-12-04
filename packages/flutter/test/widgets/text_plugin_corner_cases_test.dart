@@ -173,9 +173,9 @@ void main() {
       expect(plugin.texts, <String>[outer, 'inner GOOG']);
       final TextDelegate delegate = plugin.delegateOf(outer);
       expect(delegate.placeholderRanges, const <TextRange>[TextRange(start: 4, end: 5)]);
-      // The span with the label is not split, so the space before the match
-      // is highlighted with it.
-      expect(_highlightedIn(tester, outer), <String>[' GOOG']);
+      // The span with the label is split like any other: only the match is
+      // highlighted, not the space before it.
+      expect(_highlightedIn(tester, outer), <String>['GOOG']);
       expect(_highlightedIn(tester, 'inner GOOG'), <String>['GOOG']);
       // The plain text that is laid out is the plain text of the app.
       expect(
@@ -212,6 +212,51 @@ void main() {
       });
       expect(spans.whereType<WidgetSpan>().single, same(widgetSpan));
       expect(tester.getSize(find.byType(SizedBox)), const Size(10, 10));
+    });
+  });
+
+  group('a span with a semantics label (3.6)', () {
+    testWidgets('a highlight on a part of it does not change the semantics tree', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final plugin = _WordPlugin('');
+      const text = 'Buy GOOG now';
+      await tester.pumpWidget(
+        _app(
+          TextPluginScope(
+            plugin: plugin,
+            child: const Text.rich(
+              TextSpan(
+                children: <InlineSpan>[
+                  TextSpan(text: 'Buy '),
+                  TextSpan(text: 'GOOG', semanticsLabel: 'Alphabet'),
+                  TextSpan(text: ' now'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      String describe() =>
+          tester.getSemantics(find.byType(RichText)).toStringDeep().replaceAll(RegExp(r'#\d+'), '');
+      final String none = describe();
+      expect(none, contains('Buy Alphabet now'));
+
+      // A part of the labelled span: "GO".
+      plugin.word = 'GO';
+      plugin.delegateOf(text).markNeedsDecoration();
+      await tester.pump();
+      expect(_highlightedIn(tester, text), <String>['GO']);
+      expect(describe(), none);
+
+      // A range that starts before the labelled span and ends in it.
+      plugin.word = 'y GOO';
+      plugin.delegateOf(text).markNeedsDecoration();
+      await tester.pump();
+      expect(_highlightedIn(tester, text), <String>['y ', 'GOO']);
+      expect(describe(), none);
+      handle.dispose();
     });
   });
 

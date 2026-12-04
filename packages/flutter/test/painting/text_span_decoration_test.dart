@@ -163,7 +163,7 @@ void main() {
       expect(pieces[1].mouseCursor, SystemMouseCursors.click);
     });
 
-    test('a span with a semantics label is never split (H4)', () {
+    test('a span with a semantics label is split, and stays one unit for semantics (H4)', () {
       const span = TextSpan(
         children: <InlineSpan>[
           TextSpan(text: 'Buy '),
@@ -177,13 +177,91 @@ void main() {
       ]);
       expect(result.span.toPlainText(includeSemanticsLabels: false), 'Buy GOOG now');
       expect(result.span.toPlainText(), 'Buy Alphabet now');
-      // The whole labelled span has the style.
+      // Only the half that the range covers has the style.
       expect(_leaves(result.span), <(String, TextStyle?)>[
         ('Bu', null),
         ('y ', _yellow),
-        ('GOOG', _yellow),
+        ('GO', _yellow),
+        ('OG', null),
         (' now', null),
       ]);
+      // Assistive technology gets what it got for the span of the app: the
+      // label once, for the four characters together.
+      expect(
+        combineSemanticsInfo(result.span.getSemanticsInformation()),
+        combineSemanticsInfo(span.getSemanticsInformation()),
+      );
+      final List<InlineSpanSemanticsInformation> labelled = result.span.getSemanticsInformation();
+      expect(
+        labelled.where((InlineSpanSemanticsInformation info) => info.semanticsLabel != null),
+        <InlineSpanSemanticsInformation>[
+          const InlineSpanSemanticsInformation('GOOG', semanticsLabel: 'Alphabet'),
+        ],
+      );
+    });
+
+    test('a span with a semantics identifier and a recognizer is split the same way', () {
+      final tap = TapGestureRecognizer();
+      addTearDown(tap.dispose);
+      final span = TextSpan(
+        children: <InlineSpan>[
+          const TextSpan(text: 'see '),
+          TextSpan(text: 'the docs', semanticsIdentifier: 'docs-link', recognizer: tap),
+          const TextSpan(text: ' now'),
+        ],
+      );
+      final DecoratedTextSpan result = decorateTextSpan(span, <TextSpanDecoration>[
+        _style(8, 10, _yellow),
+      ]);
+      expect(_leaves(result.span), <(String, TextStyle?)>[
+        ('see ', null),
+        ('the ', null),
+        ('do', _yellow),
+        ('cs', null),
+        (' now', null),
+      ]);
+      // One entry with the identifier and the recognizer, as before.
+      expect(
+        combineSemanticsInfo(result.span.getSemanticsInformation()),
+        combineSemanticsInfo(span.getSemanticsInformation()),
+      );
+      final List<InlineSpanSemanticsInformation> infos = result.span.getSemanticsInformation();
+      expect(infos, <InlineSpanSemanticsInformation>[
+        const InlineSpanSemanticsInformation('see '),
+        InlineSpanSemanticsInformation(
+          'the docs',
+          semanticsIdentifier: 'docs-link',
+          recognizer: tap,
+        ),
+        const InlineSpanSemanticsInformation(' now'),
+      ]);
+      // A pointer still finds the recognizer on every character of the link.
+      for (var offset = 4; offset < 12; offset += 1) {
+        final InlineSpan? hit = result.span.getSpanForPosition(TextPosition(offset: offset));
+        expect((hit! as TextSpan).recognizer, same(tap), reason: 'offset $offset');
+      }
+    });
+
+    test('a span with a semantics label that a replacement touches is not split', () {
+      const chip = WidgetSpan(child: SizedBox());
+      const span = TextSpan(
+        children: <InlineSpan>[
+          TextSpan(text: 'Buy '),
+          TextSpan(text: 'GOOG', semanticsLabel: 'Alphabet'),
+          TextSpan(text: ' now'),
+        ],
+      );
+      // A widget is inserted in the middle of the labelled span, and a style
+      // covers half of it. A span whose label stands for its children cannot
+      // hold a widget, so the labelled span stays one piece.
+      final DecoratedTextSpan result = decorateTextSpan(span, <TextSpanDecoration>[
+        const TextSpanDecoration(range: TextRange.collapsed(6), replacement: chip),
+        _style(4, 6, _yellow),
+      ]);
+      expect(
+        _leaves(result.span).where(((String, TextStyle?) leaf) => leaf.$1 == 'GOOG'),
+        <(String, TextStyle?)>[('GOOG', _yellow)],
+      );
     });
 
     test('a semantics label of a decoration is spoken once', () {

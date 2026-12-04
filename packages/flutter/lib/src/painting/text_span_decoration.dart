@@ -205,9 +205,10 @@ class DecoratedTextSpan {
 /// A [TextSpan.recognizer], [TextSpan.mouseCursor], [TextSpan.onEnter] and
 /// [TextSpan.onExit] are not inherited by children, so they are copied to each
 /// piece. A span with a [TextSpan.semanticsLabel] or a
-/// [TextSpan.semanticsIdentifier] is never split, because neither can be
-/// copied: a decoration that covers part of such a span is applied to all of
-/// it. A [PlaceholderSpan] is never changed by a style.
+/// [TextSpan.semanticsIdentifier] is split like any other. Its pieces are put
+/// into one span that has the label and the identifier, so that assistive
+/// technology still gets the text as one unit. A [PlaceholderSpan] is never
+/// changed by a style.
 ///
 /// Returns [span] itself, by identity, if no decoration touches it.
 DecoratedTextSpan decorateTextSpan(InlineSpan span, List<TextSpanDecoration> decorations) {
@@ -446,7 +447,15 @@ class _Decorator {
       final int end = start + text.length;
       if (_touches(start, end)) {
         pieces = <InlineSpan>[];
-        final bool atomic = span.semanticsLabel != null || span.semanticsIdentifier != null;
+        // A semantics label or identifier of the app's span is for all of its
+        // text. The text is still split: the pieces go into one span that has
+        // the label and the identifier and no text of its own, so that they
+        // stay one unit for assistive technology (see
+        // [TextSpan.semanticsLabel]). Such a span cannot hold a placeholder,
+        // so a span that a replacement or an insertion touches is not split,
+        // as before.
+        final bool labelled = span.semanticsLabel != null || span.semanticsIdentifier != null;
+        final bool atomic = labelled && _hasReplacementOrInsertionIn(start, end);
         if (atomic) {
           _emitInsertionsUpTo(end - 1, pieces);
           _emitReplacementsStartingIn(start, end, pieces);
@@ -478,9 +487,21 @@ class _Decorator {
             _emitInsertionsUpTo(pieceStart, pieces);
             _emitReplacementsStartingIn(pieceStart, pieceEnd, pieces);
             if (_replacementCovering(pieceStart, pieceEnd) == null) {
-              pieces.add(_piece(span, text, start, pieceStart, pieceEnd, atomic: false));
+              pieces.add(
+                _piece(span, text, start, pieceStart, pieceEnd, atomic: false, inGroup: labelled),
+              );
             }
             pieceStart = pieceEnd;
+          }
+          if (labelled) {
+            pieces = <InlineSpan>[
+              TextSpan(
+                semanticsLabel: span.semanticsLabel,
+                semanticsIdentifier: span.semanticsIdentifier,
+                recognizer: span.recognizer,
+                children: pieces,
+              ),
+            ];
           }
         }
       }
@@ -533,6 +554,10 @@ class _Decorator {
     ];
   }
 
+  bool _hasReplacementOrInsertionIn(int start, int end) {
+    return _replacementCovering(start, end) != null || !_noInsertionIn(start, end);
+  }
+
   bool _noInsertionIn(int start, int end) {
     for (final TextSpanDecoration decoration in _insertions) {
       if (decoration.range.start >= start && decoration.range.start < end) {
@@ -564,6 +589,7 @@ class _Decorator {
     int start,
     int end, {
     required bool atomic,
+    bool inGroup = false,
   }) {
     TextStyle? style;
     GestureRecognizer? recognizer;
@@ -604,8 +630,10 @@ class _Decorator {
       mouseCursor: mouseCursor ?? (ownRecognizer ? null : span.mouseCursor),
       onEnter: onEnter ?? span.onEnter,
       onExit: onExit ?? span.onExit,
-      semanticsLabel: semanticsLabel ?? span.semanticsLabel,
-      semanticsIdentifier: span.semanticsIdentifier,
+      // In a group, the span around the pieces has the label and the
+      // identifier of the app's span.
+      semanticsLabel: inGroup ? null : semanticsLabel ?? span.semanticsLabel,
+      semanticsIdentifier: inGroup ? null : span.semanticsIdentifier,
     );
   }
 }
