@@ -499,7 +499,8 @@ void main() {
         ),
       ],
     );
-    final List<InlineSpanSemanticsInformation> collector = span.getSemanticsInformation();
+    final collector = <InlineSpanSemanticsInformation>[];
+    span.computeSemanticsInformation(collector);
     expect(collector.length, 5);
     expect(collector[0].stringAttributes.length, 1);
     expect(collector[0].stringAttributes[0], isA<SpellOutStringAttribute>());
