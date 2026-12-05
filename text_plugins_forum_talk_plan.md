@@ -1,7 +1,7 @@
 # Forum Talk Plan: Composable Text Plugins in Flutter (RFC 170 / `flutter/rfc#35`)
 
 **Format:** 45 minutes → **25 min talk + 20 min Q&A** (the audience is senior; Q&A is where the value is).
-**Source doc:** [text_plugins_design_doc.md](file:///Users/jinhangyu/Documents/GitHub/flutter/text_plugins_design_doc.md)
+**Source doc:** RFC 170, [flutter/rfc#35](https://github.com/flutter/rfc/pull/35). The design document that this plan was written from was removed from the branch on 2026-12-04.
 **Prototype branch:** `text-plugin-testing` (41 files, +9,649 / −67 vs `master`)
 **Demo:** `./bin/flutter run -t examples/text_plugins/lib/main.dart -d macos` (or `-d chrome`)
 

@@ -4,7 +4,7 @@
 **Branch:** `text-plugin-mvp-inline-span`, cut from `text-plugin-mvp` at `0d2e3bd20d2`
 **Compared against:** the painter prototype, branch `text-plugin-mvp`, and its design doc ([RFC 170 as reviewed](https://github.com/flutter/rfc/pull/35), called "the painter design doc" below)
 **Plan of the experiment** ("the plan" below): [text_plugins_inline_span_plan.md](./text_plugins_inline_span_plan.md)
-**What follows from it:** the span design, [text_plugins_design_doc.md](./text_plugins_design_doc.md), and its plan, [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md)
+**What follows from it:** the span design, which is RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)), and its plan, [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md)
 
 > [!IMPORTANT]
 > **The decision: Composable Text Plugins will be built on inline spans, not on painters.** The main reason is the API: a plugin author learns one data class, and the same mechanism covers decoration, interaction and inline widgets. [Section 11](#11-the-decision) has the reasons and what is given up.
@@ -1193,7 +1193,7 @@ Where it can be wrong:
 
 ## 13. What happens next
 
-- **The design.** [text_plugins_design_doc.md](./text_plugins_design_doc.md) on this branch describes the span design. RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) is being rewritten from it, with the painter design as the alternative that was considered.
+- **The design.** RFC 170 ([flutter/rfc#35](https://github.com/flutter/rfc/pull/35)) describes the span design, with the painter design as the alternative that was considered. A design document on this branch was its earlier form. It was removed on 2026-12-04, so that there is one text to keep up to date.
 - **The plan.** [text_plugins_implementation_plan.md](./text_plugins_implementation_plan.md): 13 pull requests, numbered in the order of priority. PRs 1, 2 and 6 are open as drafts. Two are branches on top of `master` (PR 1 and PR 6):
   - `text-plugin-span-TextSpanDecoration`: `TextSpanDecoration` with a range and a style, and the merge `TextSpanDecoration.applyAll`. The merge is rewritten there and no longer has the quadratic step of [Section 4.8](#48-by-the-number-of-matches).
   - `text-plugin-span-keep-selection`: `RenderParagraph` keeps the selection when a span changes and the plain text does not (S-13).

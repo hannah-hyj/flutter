@@ -3,7 +3,7 @@
 **Status:** plan, reviewed 2026-11-20. The decisions in [Section 10](#10-decisions-resolved-2026-11-20) are folded into the text. Nothing in this document has been built yet.
 **Timebox:** 10 hours of working time for the whole experiment ([Section 8](#8-work-plan)).
 **Branch:** `text-plugin-mvp-inline-span`, cut from `text-plugin-mvp` at `0d2e3bd20d2`.
-**Compared against:** the painter prototype on `text-plugin-mvp` ([text_plugins_design_doc.md](./text_plugins_design_doc.md), RFC [flutter/rfc#35](https://github.com/flutter/rfc/pull/35)).
+**Compared against:** the painter prototype on `text-plugin-mvp` (its design doc at the time, which is the earlier revision of RFC [flutter/rfc#35](https://github.com/flutter/rfc/pull/35)).
 **Tracking issue:** [flutter/flutter#65504](https://github.com/flutter/flutter/issues/65504).
 
 ---
