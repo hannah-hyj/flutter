@@ -297,6 +297,8 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Priority: P1, for find-in-page.**
 
+**Left for a follow-up.** The order is wrong under a parent that shows its children in reverse, such as `ListView(reverse: true)`. This PR records that in a test. The fix is a step of [Section 7](#7-after-stage-1).
+
 **Contains.** `TextPlugin.sortInDocumentOrder`. The comparison of two texts that it uses is private: no plugin needs it, and sorting with it is the slow way (decided in the review of the RFC on 2026-12-04). On the prototype `compareDocumentOrder` is still public.
 
 **Tests.** A list scrolled upward, a text inserted between siblings, the two agree for parents with and without a sibling list. The doc comment says that the order is valid once the frame is laid out, and not in a lifecycle callback.
@@ -344,6 +346,7 @@ Not planned in detail. In the order in which they would make sense:
 | Step | What | Notes |
 | :-- | :-- | :-- |
 | The framework paints paint-only decorations | A decoration that only sets a background color is drawn by the render object and not put into the span | Tried on the prototype before the engine fix: a change of many highlights was about six times faster. Not measured with the fix, which removes a part of the same cost. It also makes two backgrounds on one range draw over each other. It could come before PR 11 if D2 does not go well |
+| Reading order for reversed parents | A method on `RenderObject` that visits its children in reading order, with overrides in the flex (a column that lays out upwards) and in the sliver list (a reversed list). `sortInDocumentOrder` walks with it | A follow-up to PR 9, which lands the order of the render tree and a test that records the reversed cases. It is a new method on `RenderObject`, so it needs a review of its own (RFC, Section 7.7 and question 15). Open: a horizontal parent. Hit-test order and paint order were looked at and do not carry the direction |
 | Stage 2 | The fields `recognizer`, `mouseCursor`, `onEnter`, `onExit`, `semanticsLabel` | One PR for the fields and the merge, one for a recognizer that works in a `SelectionArea`. Open: focus, editable fields |
 | Stage 3, inline widgets | The field `replacement`, the offset mapping, and the widget-layer builder for a text that has a widget on it | The combination of the two ways to build the span is not built |
 | Stage 3, a host | Widgets over a range, and in text fields | The prototype has a small version |
