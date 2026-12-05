@@ -84,7 +84,7 @@ Two differences from the plan for the painter design shape this sequence:
 - `TextSpanDecoration` with `range` and `style`, and the merge.
 - `TextPlugin` with the three lifecycle callbacks and `buildDecorations`, `TextDelegate` with `markNeedsDecoration` and `ensureVisible`, and the document order helpers.
 - `RenderParagraph` and `RenderEditable` build and lay out the decorated span.
-- `TextPluginScope` with `multiple`, `exclude` and `none`.
+- `TextPluginScope` with a list of plugins, `exclude` and `none`.
 - Offscreen content for lazy lists, off by default.
 - `SearchInPagePlugin`.
 
@@ -213,7 +213,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Left out.** The other fields and the offset mapping. They come with stages 2 and 3.
 
-**The contract to review** (RFC, Section 3.6): the structure of the tree is kept; the app's span is not changed, and is returned by identity if nothing touches it; a span of the app that is one unit is not split, and a decoration on a part of it applies to all of it: a span with a recognizer, `onEnter`, `onExit`, a semantics label or a semantics identifier (D8); a mouse cursor is copied to every piece; a range that is not valid fails an assertion; a range that cuts a surrogate pair is moved; a later decoration wins for the same field (D5).
+**The contract to review** (RFC, Section 3.6): the structure of the tree is kept; the app's span is not changed, and is returned by identity if nothing touches it; a span of the app that is one unit is not split, and a decoration on a part of it applies to all of it: a span with a recognizer, `onEnter`, `onExit`, a semantics label or a semantics identifier (D8); a mouse cursor is copied to every piece; a range that is not valid fails an assertion; a range that cuts a surrogate pair fails an assertion, and is moved to after the pair in release mode; a later decoration wins for the same field (D5).
 
 **Tests.** The stage 1 tests of `text_span_decoration_test.dart` and all of `text_span_decoration_shaping_test.dart`.
 
@@ -225,7 +225,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Priority: P0.**
 
-**Contains, the interface.** `rendering/text_plugin.dart`: `TextPlugin` (`didAddText`, `didUpdateText`, `didRemoveText`, `buildDecorations`, `deferToEndOfFrame`), `TextDelegate` (`text`, `textSpan`, `placeholderRanges`, `textDirection`, `isEditable`, `attached`, `markNeedsDecoration`), and the mixin: one delegate for each plugin of a text, the callbacks when the span or the plugins are set, the merge, and `applyDecoratedTextSpan` for the render object to implement. A request from `markNeedsDecoration` is applied before the build of the next frame, or in the same frame if it is made during the animation phase of a frame.
+**Contains, the interface.** `rendering/text_plugin.dart`: `TextPlugin` (`didAddText`, `didUpdateText`, `didRemoveText`, `buildDecorations`, `deferToEndOfFrame`), `TextDelegate` (`text`, `textSpan`, `placeholderRanges`, `textDirection`, `isEditable`, `markNeedsDecoration`), and the mixin: one delegate for each plugin of a text, the callbacks when the span or the plugins are set, the merge, and `applyDecoratedTextSpan` for the render object to implement. A request from `markNeedsDecoration` is applied before the build of the next frame, or in the same frame if it is made during the animation phase of a frame.
 
 **Contains, the first user.** `RenderParagraph.textPlugins`, `applyDecoratedTextSpan`, and the text painter gets the decorated span while `RenderParagraph.text` stays the span of the app.
 
@@ -243,7 +243,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Priority: P0.**
 
-**Contains.** `widgets/text_plugin.dart` with `TextPluginScope` and its four constructors, `maybeOf` and `of`. `RichText` passes `textPlugins ?? TextPluginScope.maybeOf(context)` to its render object. The exports. One API sample, a plugin that underlines a word.
+**Contains.** `widgets/text_plugin.dart` with `TextPluginScope` and its three constructors (a list of plugins, `exclude`, `none`), `maybeOf` and `of`. `RichText` passes `textPlugins ?? TextPluginScope.maybeOf(context)` to its render object. The exports. One API sample, a plugin that underlines a word.
 
 **Tests.** Nesting, replacing a plugin of the same type, `exclude`, `none`, and the order of plugins (as installed).
 
