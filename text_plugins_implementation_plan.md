@@ -43,7 +43,7 @@ The prototype is one branch. Stage 1 lands as **13 PRs in sequence**, after one 
 | P1, bug | **6** | `RenderParagraph` keeps the selection when only the styles of its span change | rendering | 15 / 45 | |
 | P1, bug | **7** | `Icon` opts out of ambient text plugins | widgets | 5 / 30 | 3 |
 | P1, bug | **8** | Covered routes: `TextPluginSuspension` in `Overlay` | widgets | 80 / 130 | 3 |
-| P1 | **9** | Document order: `TextPlugin.compareDocumentOrder` and `sortInDocumentOrder` | rendering | 150 / 150 | 2 |
+| P1 | **9** | Document order: `TextPlugin.sortInDocumentOrder` | rendering | 150 / 150 | 2 |
 | P1 | **10** | `TextDelegate.ensureVisible` | rendering | 80 / 120 | 2 |
 | P1 | **11** | `SearchInPagePlugin`, `SearchMatch`, sample | widgets | 450 / 350 | 5, 9, 10 (and 13 for offscreen content) |
 | P2 | **12** | `OffscreenRenderingPolicy`, `OffscreenContentRenderingStrategy`, `Viewport` | widgets (scrolling) | 110 / 150 | |
@@ -297,7 +297,7 @@ Each entry says what it contains, what is left out, and how to tell that it is r
 
 **Priority: P1, for find-in-page.**
 
-**Contains.** `TextPlugin.compareDocumentOrder` and `TextPlugin.sortInDocumentOrder`.
+**Contains.** `TextPlugin.sortInDocumentOrder`. The comparison of two texts that it uses is private: no plugin needs it, and sorting with it is the slow way (decided in the review of the RFC on 2026-12-04). On the prototype `compareDocumentOrder` is still public.
 
 **Tests.** A list scrolled upward, a text inserted between siblings, the two agree for parents with and without a sibling list. The doc comment says that the order is valid once the frame is laid out, and not in a lifecycle callback.
 
