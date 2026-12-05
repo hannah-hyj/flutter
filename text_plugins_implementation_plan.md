@@ -91,7 +91,7 @@ Two differences from the plan for the painter design shape this sequence:
 **Not in stage 1, and not in this plan** ([Section 7](#7-after-stage-1)):
 
 - Stage 2: the fields `recognizer`, `mouseCursor`, `onEnter`, `onExit` and `semanticsLabel`.
-- Stage 3: the field `replacement`, the widget-layer version that builds the span, and a host for widgets.
+- Stage 3: the field `replacement`, the element of `RichText` that creates the widgets of plugins, and a host for widgets over the text.
 - The framework painting paint-only decorations itself.
 - The selection highlight as a plugin.
 
@@ -348,8 +348,8 @@ Not planned in detail. In the order in which they would make sense:
 | The framework paints paint-only decorations | A decoration that only sets a background color is drawn by the render object and not put into the span | Tried on the prototype before the engine fix: a change of many highlights was about six times faster. Not measured with the fix, which removes a part of the same cost. It also makes two backgrounds on one range draw over each other. It could come before PR 11 if D2 does not go well |
 | Reading order for reversed parents | A method on `RenderObject` that visits its children in reading order, with overrides in the flex (a column that lays out upwards) and in the sliver list (a reversed list). `sortInDocumentOrder` walks with it | A follow-up to PR 9, which lands the order of the render tree and a test that records the reversed cases. It is a new method on `RenderObject`, so it needs a review of its own (RFC, Section 7.7 and question 15). Open: a horizontal parent. Hit-test order and paint order were looked at and do not carry the direction |
 | Stage 2 | The fields `recognizer`, `mouseCursor`, `onEnter`, `onExit`, `semanticsLabel` | One PR for the fields and the merge, one for a recognizer that works in a `SelectionArea`. Open: focus, editable fields |
-| Stage 3, inline widgets | The field `replacement`, the offset mapping, and the widget-layer builder for a text that has a widget on it | The combination of the two ways to build the span is not built |
-| Stage 3, a host | Widgets over a range, and in text fields | The prototype has a small version |
+| Stage 3, inline widgets | The field `replacement`, the offset mapping, and the element of `RichText` making its children from the text that the render object lays out. The render object stays the one place that asks the plugins and merges | **Built as an experiment on 2026-12-04**, on the branch `text-plugin-span-stage3-element`, on top of the prototype: about 180 lines in four files, 15 tests, and no change to a plugin or to a stage 1 test (RFC, Section 3.7). A chip that replaces a range, an anchor and a spoiler widget work, also in a `RichText` that the app creates directly. Open: what the geometry methods of `RenderParagraph` take on a text with a replacement, selection by paragraph across a replacement, and the cost, which is not measured. It adds two protected members to `MultiChildRenderObjectElement`. The widget-layer builder of the prototype is not needed for this and does not land |
+| Stage 3, a host | Widgets over a range, and in text fields | The prototype has a small version, in which the wrapper widget also builds the span. Not built: the wrapper on top of the render object. It needs a widget around the text in any design |
 | The demo app and the benchmark | Where they live, and whether the benchmark becomes a devicelab test | |
 
 ---
