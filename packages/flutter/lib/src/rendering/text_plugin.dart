@@ -896,9 +896,21 @@ mixin TextDelegateHostMixin on RenderBox {
       span: textSpan,
       textDirection: textDirection,
       isEditable: isTextEditable,
+      allowReplacements: canHostTextReplacements,
     );
     _applyOwnDecorations();
   }
+
+  /// Whether something creates the widgets of the placeholders that plugins
+  /// put into the text of this render object, with
+  /// [TextSpanDecoration.replacement].
+  ///
+  /// A render object cannot create widgets. If this is false, which is the
+  /// default, a replacement is dropped. [RenderParagraph] returns true when
+  /// the element of a `RichText` takes care of the widgets (stage 3
+  /// experiment).
+  @protected
+  bool get canHostTextReplacements => false;
 
   bool _ownDecorationsScheduled = false;
 
@@ -937,12 +949,10 @@ mixin TextDelegateHostMixin on RenderBox {
       return;
     }
     final DecoratedTextSpan decorated = set.decorate();
-    assert(
-      !decorated.changesText,
-      'A TextSpanDecoration.replacement needs TextDecorationLayer.widget. '
-      'A render object cannot create the widget of a WidgetSpan.',
-    );
-    applyDecoratedTextSpan(decorated.changesText ? textSpan : decorated.span);
+    // A host that cannot take a replacement has none here: the set dropped
+    // them.
+    assert(canHostTextReplacements || !decorated.changesText);
+    applyDecoratedTextSpan(decorated.span);
   }
 
   /// Tells the plugins that [textSpan] changed, and applies their decorations

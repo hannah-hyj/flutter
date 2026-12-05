@@ -283,23 +283,25 @@ void main() {
       expect(editable.debugDecoratedText!.toPlainText(), text);
     });
 
-    testWidgets('S1 cannot: in the render layer a replacement is rejected', (
-      WidgetTester tester,
-    ) async {
-      debugDefaultTextDecorationLayer = TextDecorationLayer.render;
-      final plugin = MentionPlugin(
-        Stage3Way.inlineReplacement,
-        onTap: (String name) {},
-      );
-      await tester.pumpWidget(
-        _app(TextPluginScope(plugin: plugin, child: const Text(text))),
-      );
-      final Object? exception = tester.takeException();
-      expect(exception, isAssertionError);
-      expect(exception.toString(), contains('TextDecorationLayer.widget'));
-      expect(find.byType(MentionChip), findsNothing);
-      await tester.pumpWidget(const SizedBox());
-    });
+    testWidgets(
+      'S1: in the render layer the element of RichText builds the chip',
+      (WidgetTester tester) async {
+        // This was "S1 cannot: in the render layer a replacement is rejected"
+        // until the element of RichText learned to make its children from the
+        // text that the render object lays out. stage3_element_test.dart has
+        // the tests of that.
+        debugDefaultTextDecorationLayer = TextDecorationLayer.render;
+        final plugin = MentionPlugin(
+          Stage3Way.inlineReplacement,
+          onTap: (String name) {},
+        );
+        await tester.pumpWidget(
+          _app(TextPluginScope(plugin: plugin, child: const Text(text))),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.byType(MentionChip), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'S2: the chip floats at the start of the name and can be tapped',

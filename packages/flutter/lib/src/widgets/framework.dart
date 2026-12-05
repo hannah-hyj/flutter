@@ -7284,20 +7284,36 @@ class MultiChildRenderObjectElement extends RenderObjectElement {
     return newChild;
   }
 
+  /// The widgets that the children of this element are made from.
+  ///
+  /// By default these are the [MultiChildRenderObjectWidget.children] of the
+  /// widget. A subclass whose children do not all come from its widget
+  /// overrides this, and calls [updateChildWidgets] when the list changed
+  /// without a new widget.
+  ///
+  /// (Stage 3 experiment of the text plugin prototype: the element of a
+  /// [RichText] adds the widgets that text plugins put into its text.)
+  @protected
+  List<Widget> get childWidgets => (widget as MultiChildRenderObjectWidget).children;
+
+  /// Updates the children of this element to [childWidgets].
+  ///
+  /// [update] does this for a new widget. A subclass that overrides
+  /// [childWidgets] calls it from [performRebuild].
+  @protected
+  void updateChildWidgets() {
+    _children = updateChildren(_children, childWidgets, forgottenChildren: _forgottenChildren);
+    _forgottenChildren.clear();
+  }
+
   @override
   void mount(Element? parent, Object? newSlot) {
     super.mount(parent, newSlot);
-    final multiChildRenderObjectWidget = widget as MultiChildRenderObjectWidget;
-    final children = List<Element>.filled(
-      multiChildRenderObjectWidget.children.length,
-      _NullElement.instance,
-    );
+    final List<Widget> widgets = childWidgets;
+    final children = List<Element>.filled(widgets.length, _NullElement.instance);
     Element? previousChild;
     for (var i = 0; i < children.length; i += 1) {
-      final Element newChild = inflateWidget(
-        multiChildRenderObjectWidget.children[i],
-        IndexedSlot<Element?>(i, previousChild),
-      );
+      final Element newChild = inflateWidget(widgets[i], IndexedSlot<Element?>(i, previousChild));
       children[i] = newChild;
       previousChild = newChild;
     }
@@ -7310,12 +7326,7 @@ class MultiChildRenderObjectElement extends RenderObjectElement {
     final multiChildRenderObjectWidget = widget as MultiChildRenderObjectWidget;
     assert(widget == newWidget);
     assert(!debugChildrenHaveDuplicateKeys(widget, multiChildRenderObjectWidget.children));
-    _children = updateChildren(
-      _children,
-      multiChildRenderObjectWidget.children,
-      forgottenChildren: _forgottenChildren,
-    );
-    _forgottenChildren.clear();
+    updateChildWidgets();
   }
 }
 

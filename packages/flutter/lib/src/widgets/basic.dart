@@ -6677,26 +6677,33 @@ class RichText extends MultiChildRenderObjectWidget {
       MediaQuery.maybeDevicePixelRatioOf(context) ?? View.maybeOf(context)?.devicePixelRatio ?? 1.0;
 
   @override
+  MultiChildRenderObjectElement createElement() => _RichTextElement(this);
+
+  @override
   RenderParagraph createRenderObject(BuildContext context) {
     assert(textDirection != null || debugCheckHasDirectionality(context));
     return RenderParagraph(
-      text,
-      textAlign: textAlign,
-      textDirection: textDirection ?? Directionality.of(context),
-      softWrap: softWrap,
-      overflow: overflow,
-      textScaler: textScaler,
-      maxLines: maxLines,
-      strutStyle: strutStyle,
-      textWidthBasis: textWidthBasis,
-      textHeightBehavior: textHeightBehavior,
-      locale: locale ?? Localizations.maybeLocaleOf(context),
-      registrar: selectionRegistrar,
-      selectionColor: selectionColor,
-      textPlugins: _effectiveTextPlugins(context),
-      textDelegateSet: textDelegateSet,
-      devicePixelRatio: _getDevicePixelRatio(context),
-    )..textPluginDecorationVersion = TextPluginScope.decorationVersionOf(context);
+        text,
+        textAlign: textAlign,
+        textDirection: textDirection ?? Directionality.of(context),
+        softWrap: softWrap,
+        overflow: overflow,
+        textScaler: textScaler,
+        maxLines: maxLines,
+        strutStyle: strutStyle,
+        textWidthBasis: textWidthBasis,
+        textHeightBehavior: textHeightBehavior,
+        locale: locale ?? Localizations.maybeLocaleOf(context),
+        registrar: selectionRegistrar,
+        selectionColor: selectionColor,
+        textPlugins: _effectiveTextPlugins(context),
+        textDelegateSet: textDelegateSet,
+        devicePixelRatio: _getDevicePixelRatio(context),
+      )
+      // Set before the render object is attached, which is when it asks its
+      // plugins for the first time.
+      ..hostsPluginPlaceholders = true
+      ..textPluginDecorationVersion = TextPluginScope.decorationVersionOf(context);
   }
 
   @override
@@ -6760,6 +6767,100 @@ class RichText extends MultiChildRenderObjectWidget {
         defaultValue: null,
       ),
     );
+  }
+}
+
+/// The element of a [RichText] (stage 3 experiment of the text plugin
+/// prototype).
+///
+/// The children of a [RichText] are the widgets of the [WidgetSpan]s in its
+/// text. The widget collects them from [RichText.text] in its constructor.
+/// A text plugin can put a [WidgetSpan] into the text later, with
+/// [TextSpanDecoration.replacement], and the render object is what merges
+/// the decorations of the plugins into the text. So this element does not
+/// take its children from the widget. It reads the text that the render
+/// object lays out, [RenderParagraph.laidOutText], and makes a child for
+/// every placeholder in it: those of the app and those of the plugins.
+///
+/// When a plugin asks for new decorations without a rebuild of the widget,
+/// the render object merges before the build phase of the frame and calls
+/// [RenderParagraph.onLaidOutPlaceholdersChanged] if the placeholders
+/// changed. This element then marks itself for that build, so the children
+/// are there before the layout of the same frame.
+class _RichTextElement extends MultiChildRenderObjectElement {
+  _RichTextElement(RichText super.widget);
+
+  @override
+  RenderParagraph get renderObject => super.renderObject as RenderParagraph;
+
+  // Whether this element is giving the render object its configuration. The
+  // render object merges during that, and the children are updated right
+  // after, so a notification is not needed.
+  bool _updating = false;
+
+  InlineSpan? _childWidgetsSpan;
+  TextScaler? _childWidgetsScaler;
+  late List<Widget> _childWidgetsCache;
+
+  @override
+  List<Widget> get childWidgets {
+    final richText = widget as RichText;
+    final InlineSpan laidOut = renderObject.laidOutText;
+    if (identical(laidOut, richText.text)) {
+      // No plugin changed the text. These are the widgets that the widget
+      // collected in its constructor.
+      return richText.children;
+    }
+    if (!identical(laidOut, _childWidgetsSpan) || richText.textScaler != _childWidgetsScaler) {
+      _childWidgetsSpan = laidOut;
+      _childWidgetsScaler = richText.textScaler;
+      _childWidgetsCache = WidgetSpan.extractFromInlineSpan(laidOut, richText.textScaler);
+    }
+    return _childWidgetsCache;
+  }
+
+  void _handlePlaceholdersChanged() {
+    if (!_updating) {
+      markNeedsBuild();
+    }
+  }
+
+  @override
+  void mount(Element? parent, Object? newSlot) {
+    _updating = true;
+    try {
+      super.mount(parent, newSlot);
+    } finally {
+      _updating = false;
+    }
+    renderObject.onLaidOutPlaceholdersChanged = _handlePlaceholdersChanged;
+  }
+
+  @override
+  void update(MultiChildRenderObjectWidget newWidget) {
+    _updating = true;
+    try {
+      super.update(newWidget);
+    } finally {
+      _updating = false;
+    }
+  }
+
+  @override
+  void performRebuild() {
+    _updating = true;
+    try {
+      super.performRebuild();
+      updateChildWidgets();
+    } finally {
+      _updating = false;
+    }
+  }
+
+  @override
+  void unmount() {
+    renderObject.onLaidOutPlaceholdersChanged = null;
+    super.unmount();
   }
 }
 

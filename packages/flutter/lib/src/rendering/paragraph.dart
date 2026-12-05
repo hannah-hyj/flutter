@@ -448,6 +448,56 @@ class RenderParagraph extends RenderBox
   @visibleForTesting
   InlineSpan get debugDecoratedText => _textPainter.text!;
 
+  /// The text that is laid out: [text] with the decorations of the plugins.
+  ///
+  /// (Stage 3 experiment.) The element of a `RichText` reads the placeholders
+  /// of this span, and creates the child of each of them. They are the
+  /// placeholders of [text] and those that plugins put in with
+  /// [TextSpanDecoration.replacement].
+  InlineSpan get laidOutText => _textPainter.text!;
+
+  /// Whether the owner of this render object creates a child for every
+  /// placeholder of [laidOutText], also for those that come from plugins.
+  ///
+  /// (Stage 3 experiment.) While this is false, a
+  /// [TextSpanDecoration.replacement] is dropped, because nothing would
+  /// create its child.
+  bool get hostsPluginPlaceholders => _hostsPluginPlaceholders;
+  bool _hostsPluginPlaceholders = false;
+  set hostsPluginPlaceholders(bool value) {
+    if (_hostsPluginPlaceholders == value) {
+      return;
+    }
+    _hostsPluginPlaceholders = value;
+    if (attached && textPlugins != null) {
+      updateTextDelegates();
+    }
+  }
+
+  @override
+  bool get canHostTextReplacements => _hostsPluginPlaceholders;
+
+  /// Called when the placeholders of [laidOutText] changed.
+  ///
+  /// (Stage 3 experiment.) The owner then has to give this render object the
+  /// children for the new placeholders before the next layout.
+  VoidCallback? onLaidOutPlaceholdersChanged;
+
+  /// How often [onLaidOutPlaceholdersChanged] was called, for tests.
+  @visibleForTesting
+  static int debugPlaceholdersChangedCount = 0;
+
+  static List<PlaceholderSpan> _placeholdersOf(InlineSpan span) {
+    final result = <PlaceholderSpan>[];
+    span.visitChildren((InlineSpan child) {
+      if (child is PlaceholderSpan) {
+        result.add(child);
+      }
+      return true;
+    });
+    return result;
+  }
+
   /// How many times the selectable fragments were kept because only the
   /// decoration of the text changed, for tests.
   @visibleForTesting
@@ -478,7 +528,15 @@ class RenderParagraph extends RenderBox
             _lastSelectableFragments != null &&
             old.toPlainText(includeSemanticsLabels: false) ==
                 value.toPlainText(includeSemanticsLabels: false);
+        final bool placeholdersChanged =
+            _hostsPluginPlaceholders &&
+            onLaidOutPlaceholdersChanged != null &&
+            !listEquals<PlaceholderSpan>(_placeholdersOf(old), _placeholdersOf(value));
         _textPainter.text = value;
+        if (placeholdersChanged) {
+          debugPlaceholdersChangedCount += 1;
+          onLaidOutPlaceholdersChanged!();
+        }
         _overflowShader = null;
         _cachedAttributedLabels = null;
         _cachedCombinedSemanticsInfos = null;
