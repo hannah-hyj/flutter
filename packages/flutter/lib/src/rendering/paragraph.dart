@@ -426,7 +426,7 @@ class RenderParagraph extends RenderBox
   ///
   /// This is the text that this render object was given. If it has
   /// [textPlugins], the text that is laid out and painted is this text with
-  /// the decorations of the plugins. The plain text of the two is the same.
+  /// the attributes of the plugins. The plain text of the two is the same.
   InlineSpan get text => _text;
   InlineSpan _text;
 
@@ -436,8 +436,8 @@ class RenderParagraph extends RenderBox
     }
     _text = value;
     // If this render object has plugins, they are told about the new text,
-    // and the text with their decorations comes back through
-    // [applyDecoratedTextSpan].
+    // and the text with their attributes comes back through
+    // [applyAttributedTextSpan].
     if (!updateTextDelegates()) {
       _setPainterText(value);
     }
@@ -447,17 +447,17 @@ class RenderParagraph extends RenderBox
   InlineSpan get textSpan => _text;
 
   @override
-  void applyDecoratedTextSpan(InlineSpan span) => _setPainterText(span);
+  void applyAttributedTextSpan(InlineSpan span) => _setPainterText(span);
 
-  /// The text that is laid out and painted: [text] with the decorations of
+  /// The text that is laid out and painted: [text] with the attributes of
   /// the [textPlugins].
   ///
-  /// This is [text] itself if no plugin decorates it.
+  /// This is [text] itself if no plugin applies any attribute to it.
   @visibleForTesting
-  InlineSpan get debugDecoratedText => _textPainter.text!;
+  InlineSpan get debugAttributedText => _textPainter.text!;
 
   // Gives the text painter the text to lay out, which is [text] or [text]
-  // with decorations, and marks what has to be done again.
+  // with attributes, and marks what has to be done again.
   void _setPainterText(InlineSpan value) {
     switch (_textPainter.text!.compareTo(value)) {
       case RenderComparison.identical:

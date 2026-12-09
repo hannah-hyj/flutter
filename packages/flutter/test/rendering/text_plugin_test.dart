@@ -44,7 +44,7 @@ class _RenderTestText extends RenderBox with TextDelegateHostMixin {
   bool get isTextEditable => _editable;
 
   @override
-  void applyDecoratedTextSpan(InlineSpan span) {
+  void applyAttributedTextSpan(InlineSpan span) {
     applied.add(span);
     laidOut = span;
     markNeedsPaint();
@@ -107,14 +107,14 @@ class _WordPlugin extends TextPlugin {
   }
 
   @override
-  List<TextSpanDecoration> buildDecorations(TextDelegate delegate) {
+  List<TextAttribute> buildAttributes(TextDelegate delegate) {
     log.add('build:${delegate.text}');
     if (word.isEmpty) {
-      return const <TextSpanDecoration>[];
+      return const <TextAttribute>[];
     }
-    return <TextSpanDecoration>[
+    return <TextAttribute>[
       for (final Match match in word.allMatches(delegate.text))
-        TextSpanDecoration(
+        TextAttribute(
           range: TextRange(start: match.start, end: match.end),
           style: TextStyle(backgroundColor: color),
         ),
@@ -130,20 +130,20 @@ class _OtherWordPlugin extends _WordPlugin {
   _OtherWordPlugin(super.word, {super.color});
 }
 
-/// Asks for its decorations again from inside a lifecycle callback.
+/// Asks for its attributes again from inside a lifecycle callback.
 class _AsksInCallbackPlugin extends TextPlugin {
   int builds = 0;
 
   @override
-  void didAddText(TextDelegate delegate) => delegate.markNeedsDecoration();
+  void didAddText(TextDelegate delegate) => delegate.markNeedsAttributes();
 
   @override
-  void didUpdateText(TextDelegate delegate) => delegate.markNeedsDecoration();
+  void didUpdateText(TextDelegate delegate) => delegate.markNeedsAttributes();
 
   @override
-  List<TextSpanDecoration> buildDecorations(TextDelegate delegate) {
+  List<TextAttribute> buildAttributes(TextDelegate delegate) {
     builds += 1;
-    return const <TextSpanDecoration>[];
+    return const <TextAttribute>[];
   }
 }
 
@@ -158,9 +158,9 @@ class _DeferringPlugin extends TextPlugin {
   }
 
   @override
-  List<TextSpanDecoration> buildDecorations(TextDelegate delegate) {
+  List<TextAttribute> buildAttributes(TextDelegate delegate) {
     log.add('build');
-    return const <TextSpanDecoration>[];
+    return const <TextAttribute>[];
   }
 }
 
@@ -185,7 +185,7 @@ _RenderTestText _renderObject(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('a plugin is told about the text, then asked, and the text is decorated', (
+  testWidgets('a plugin is told about the text, then asked, and attributes are applied', (
     WidgetTester tester,
   ) async {
     final plugin = _WordPlugin('world');
@@ -194,7 +194,7 @@ void main() {
     final _RenderTestText renderObject = _renderObject(tester);
 
     expect(plugin.log, <String>['add:hello world', 'build:hello world']);
-    // The render object is given the decorated text.
+    // The render object is given the attributed text.
     expect(renderObject.applied, hasLength(1));
     expect(_highlighted(renderObject.laidOut), <String>['world']);
     expect(renderObject.laidOut.toPlainText(), 'hello world');
@@ -203,7 +203,7 @@ void main() {
     expect(plugin.delegates.single.textSpan, same(span));
   });
 
-  testWidgets('a text that no plugin decorates is given as it is', (WidgetTester tester) async {
+  testWidgets('a text with no attributes is given as it is', (WidgetTester tester) async {
     final plugin = _WordPlugin('');
     const span = TextSpan(text: 'hello world');
     await tester.pumpWidget(_app(_TestText(span, plugins: <TextPlugin>[plugin])));
@@ -230,7 +230,7 @@ void main() {
     final _RenderTestText renderObject = _renderObject(tester);
     plugin.log.clear();
 
-    // The same characters with another style: no callback. The decorations
+    // The same characters with another style: no callback. The attributes
     // are asked for again, and are applied to the new text.
     const restyled = TextSpan(text: 'hello world', style: TextStyle(fontSize: 20));
     await tester.pumpWidget(_app(_TestText(restyled, plugins: <TextPlugin>[plugin])));
@@ -265,7 +265,7 @@ void main() {
     expect(texts, <String>['two']);
   });
 
-  testWidgets('markNeedsDecoration asks one text again, before the next frame is built', (
+  testWidgets('markNeedsAttributes asks one text again, before the next frame is built', (
     WidgetTester tester,
   ) async {
     final plugin = _WordPlugin('');
@@ -292,7 +292,7 @@ void main() {
     plugin.log.clear();
 
     plugin.word = 'text';
-    plugin.delegateOf('first text').markNeedsDecoration();
+    plugin.delegateOf('first text').markNeedsAttributes();
     // Nothing happens before the frame, so that code that runs after the call
     // still finds the text as it was laid out.
     expect(plugin.log, isEmpty);
@@ -304,7 +304,7 @@ void main() {
     expect(_highlighted(second.laidOut), isEmpty);
   });
 
-  testWidgets('equal decorations leave the text alone', (WidgetTester tester) async {
+  testWidgets('equal attributes leave the text alone', (WidgetTester tester) async {
     final plugin = _WordPlugin('world');
     await tester.pumpWidget(
       _app(_TestText(const TextSpan(text: 'hello world'), plugins: <TextPlugin>[plugin])),
@@ -312,20 +312,20 @@ void main() {
     final _RenderTestText renderObject = _renderObject(tester);
     expect(renderObject.applied, hasLength(1));
 
-    plugin.delegates.single.markNeedsDecoration();
+    plugin.delegates.single.markNeedsAttributes();
     await tester.pump();
     expect(plugin.log.last, 'build:hello world');
     expect(renderObject.applied, hasLength(1));
 
-    // Other decorations.
+    // Other attributes.
     plugin.color = _red;
-    plugin.delegates.single.markNeedsDecoration();
+    plugin.delegates.single.markNeedsAttributes();
     await tester.pump();
     expect(renderObject.applied, hasLength(2));
     expect(_highlighted(renderObject.laidOut, _red), <String>['world']);
   });
 
-  testWidgets('markNeedsDecoration from an animation is answered in the frame of its tick', (
+  testWidgets('markNeedsAttributes from an animation is answered in the frame of its tick', (
     WidgetTester tester,
   ) async {
     final plugin = _WordPlugin('pulse');
@@ -337,7 +337,7 @@ void main() {
     final Ticker ticker = tester.createTicker((Duration elapsed) {
       tick += 1;
       plugin.color = Color.fromARGB(255, 0, 0, tick);
-      plugin.delegates.single.markNeedsDecoration();
+      plugin.delegates.single.markNeedsAttributes();
     });
     addTearDown(ticker.dispose);
     ticker.start();
@@ -352,7 +352,7 @@ void main() {
     ticker.stop();
   });
 
-  testWidgets('markNeedsDecoration in a lifecycle callback does not ask twice', (
+  testWidgets('markNeedsAttributes in a lifecycle callback does not ask twice', (
     WidgetTester tester,
   ) async {
     final plugin = _AsksInCallbackPlugin();
@@ -369,7 +369,7 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('the decorations of plugins are applied in the order of the list', (
+  testWidgets('the attributes of plugins are applied in the order of the list', (
     WidgetTester tester,
   ) async {
     final first = _WordPlugin('hello world');
@@ -443,7 +443,7 @@ void main() {
     await tester.pumpWidget(_app(const SizedBox()));
     expect(plugin.log, <String>['add:hello', 'build:hello', 'remove:hello']);
     // A call on a delegate that is gone does nothing.
-    delegate.markNeedsDecoration();
+    delegate.markNeedsAttributes();
     await tester.pump();
     expect(plugin.log, hasLength(3));
   });
@@ -473,7 +473,7 @@ void main() {
     expect(delegate.textDirection, TextDirection.rtl);
     expect(delegate.isEditable, isTrue);
     expect(delegate.plugin, same(plugin));
-    // The delegate keeps the text of the app, also after it was decorated.
+    // The delegate keeps the text of the app, also after attributes are applied.
     expect(_renderObject(tester).laidOut, isNot(same(span)));
     expect(delegate.textSpan, same(span));
   });

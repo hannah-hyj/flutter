@@ -40,24 +40,24 @@ class _WordPlugin extends TextPlugin {
   }
 
   @override
-  List<TextSpanDecoration> buildDecorations(TextDelegate delegate) {
+  List<TextAttribute> buildAttributes(TextDelegate delegate) {
     if (word.isEmpty) {
-      return const <TextSpanDecoration>[];
+      return const <TextAttribute>[];
     }
-    return <TextSpanDecoration>[
+    return <TextAttribute>[
       for (final Match match in word.allMatches(delegate.text))
-        TextSpanDecoration(
+        TextAttribute(
           range: TextRange(start: match.start, end: match.end),
           style: style,
         ),
     ];
   }
 
-  /// Changes what is decorated and asks for the decorations again.
+  /// Changes what is attributed and asks for the attributes again.
   void change({String? word, TextStyle? style}) {
     this.word = word ?? this.word;
     this.style = style ?? this.style;
-    delegate!.markNeedsDecoration();
+    delegate!.markNeedsAttributes();
   }
 }
 
@@ -74,11 +74,11 @@ List<String> _styled(InlineSpan root, TextStyle style) {
 }
 
 List<String> _highlighted(RenderParagraph paragraph, [Color color = _yellow]) {
-  return _styled(paragraph.debugDecoratedText, TextStyle(backgroundColor: color));
+  return _styled(paragraph.debugAttributedText, TextStyle(backgroundColor: color));
 }
 
 /// Runs the part of a frame in which a request of
-/// [TextDelegate.markNeedsDecoration] is answered, without layout and paint.
+/// [TextDelegate.markNeedsAttributes] is answered, without layout and paint.
 void _beginFrame() {
   SchedulerBinding.instance.handleBeginFrame(Duration.zero);
 }
@@ -90,7 +90,7 @@ void _finishFrame() {
 void main() {
   TestRenderingFlutterBinding.ensureInitialized();
 
-  test('RenderParagraph lays out its text with the decorations of its plugins', () {
+  test('RenderParagraph lays out its text with the attributes of its plugins', () {
     final plugin = _WordPlugin('world');
     const span = TextSpan(text: 'hello world', style: TextStyle(fontSize: 10));
     final paragraph = RenderParagraph(
@@ -102,7 +102,7 @@ void main() {
 
     expect(plugin.log, <String>['add:hello world']);
     expect(_highlighted(paragraph), <String>['world']);
-    expect(paragraph.debugDecoratedText.toPlainText(), 'hello world');
+    expect(paragraph.debugAttributedText.toPlainText(), 'hello world');
     // The text of the render object is still the text it was given.
     expect(paragraph.text, same(span));
     expect(paragraph.textSpan, same(span));
@@ -111,11 +111,11 @@ void main() {
     expect(plugin.delegate!.textDirection, TextDirection.ltr);
   });
 
-  test('RenderParagraph without plugins, and with a plugin that decorates nothing', () {
+  test('RenderParagraph without plugins, and with a plugin that applies no attributes', () {
     const span = TextSpan(text: 'hello world', style: TextStyle(fontSize: 10));
     final plain = RenderParagraph(span, textDirection: TextDirection.ltr);
     layout(plain, constraints: const BoxConstraints(maxWidth: 300));
-    expect(plain.debugDecoratedText, same(span));
+    expect(plain.debugAttributedText, same(span));
     final Size size = plain.size;
 
     final plugin = _WordPlugin('');
@@ -126,11 +126,11 @@ void main() {
     );
     layout(paragraph, constraints: const BoxConstraints(maxWidth: 300));
     // The text of the app is laid out as it is.
-    expect(paragraph.debugDecoratedText, same(span));
+    expect(paragraph.debugAttributedText, same(span));
     expect(paragraph.size, size);
   });
 
-  test('a decoration that only sets a color does not change the size of the text', () {
+  test('an attribute that only sets a color does not change the size of the text', () {
     const span = TextSpan(
       text: 'hello world, hello',
       style: TextStyle(fontSize: 10),
@@ -168,7 +168,7 @@ void main() {
     );
   });
 
-  test('a new text is given to the plugins, and is decorated', () {
+  test('a new text is given to the plugins, and attributes are applied', () {
     final plugin = _WordPlugin('world');
     final paragraph = RenderParagraph(
       const TextSpan(text: 'hello world'),
@@ -182,18 +182,18 @@ void main() {
     paragraph.text = next;
     expect(plugin.log, <String>['update:small world']);
     expect(paragraph.text, same(next));
-    expect(paragraph.debugDecoratedText.toPlainText(), 'small world');
+    expect(paragraph.debugAttributedText.toPlainText(), 'small world');
     expect(_highlighted(paragraph), <String>['world']);
     expect(paragraph.debugNeedsLayout, isTrue);
     pumpFrame();
     plugin.log.clear();
 
     // The same characters with another style: the plugin is not told, and
-    // the decoration is on the new text.
+    // the attribute is on the new text.
     paragraph.text = const TextSpan(text: 'small world', style: TextStyle(fontSize: 20));
     expect(plugin.log, isEmpty);
     expect(_highlighted(paragraph), <String>['world']);
-    expect((paragraph.debugDecoratedText as TextSpan).style, const TextStyle(fontSize: 20));
+    expect((paragraph.debugAttributedText as TextSpan).style, const TextStyle(fontSize: 20));
     pumpFrame(phase: EnginePhase.composite);
 
     // An equal text: nothing happens.
@@ -202,7 +202,7 @@ void main() {
     expect(paragraph.debugNeedsPaint, isFalse);
   });
 
-  test('a decoration that changes its color repaints, one that moves lays out', () {
+  test('an attribute that changes its color repaints, one that moves lays out', () {
     final plugin = _WordPlugin('world');
     final paragraph = RenderParagraph(
       const TextSpan(text: 'hello world'),
@@ -230,7 +230,7 @@ void main() {
     expect(paragraph.debugNeedsLayout, isTrue);
     _finishFrame();
 
-    // Equal decorations.
+    // Equal attributes.
     plugin.change();
     _beginFrame();
     expect(paragraph.debugNeedsLayout, isFalse);
@@ -238,7 +238,7 @@ void main() {
     _finishFrame();
   });
 
-  test('a recognizer of the app still gets its pointer around a decoration', () {
+  test('a recognizer of the app still gets its pointer around an attribute', () {
     final tap = TapGestureRecognizer();
     addTearDown(tap.dispose);
     final plugin = _WordPlugin('k he');
@@ -249,10 +249,10 @@ void main() {
       textPlugins: <TextPlugin>[plugin],
     );
     layout(paragraph, constraints: const BoxConstraints(maxWidth: 300));
-    // A span with a recognizer is not split: all of it has the decoration.
+    // A span with a recognizer is not split: all of it has the attribute.
     expect(_highlighted(paragraph), <String>['click here']);
 
-    // Before, inside and after the decoration.
+    // Before, inside and after the attribute.
     for (final x in <double>[15, 55, 95]) {
       final result = BoxHitTestResult();
       expect(paragraph.hitTest(result, position: Offset(x, 5)), isTrue);
@@ -263,7 +263,7 @@ void main() {
     }
   });
 
-  test('a decoration in the part that maxLines cuts off', () {
+  test('an attribute in the part that maxLines cuts off', () {
     const text = 'one two three four five six seven eight nine ten';
     const span = TextSpan(text: text, style: TextStyle(fontSize: 10));
     final plain = RenderParagraph(
@@ -291,7 +291,7 @@ void main() {
     }
   });
 
-  test('a decoration around an inline widget keeps the child', () {
+  test('an attribute around an inline widget keeps the child', () {
     final plugin = _WordPlugin('y \uFFFC G');
     const widgetSpan = WidgetSpan(child: SizedBox(width: 10, height: 10));
     final child = RenderConstrainedBox(
@@ -327,7 +327,7 @@ void main() {
     const span = TextSpan(text: 'hello world');
     final paragraph = RenderParagraph(span, textDirection: TextDirection.ltr);
     layout(paragraph);
-    expect(paragraph.debugDecoratedText, same(span));
+    expect(paragraph.debugAttributedText, same(span));
 
     paragraph.textPlugins = <TextPlugin>[plugin];
     expect(plugin.log, <String>['add:hello world']);
@@ -336,7 +336,7 @@ void main() {
 
     paragraph.textPlugins = null;
     expect(plugin.log, <String>['add:hello world', 'remove:hello world']);
-    expect(paragraph.debugDecoratedText, same(span));
+    expect(paragraph.debugAttributedText, same(span));
     pumpFrame();
 
     paragraph.textPlugins = <TextPlugin>[plugin];
