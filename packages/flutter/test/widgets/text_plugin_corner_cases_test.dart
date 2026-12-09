@@ -797,6 +797,10 @@ void main() {
       await tester.pumpWidget(build(const OffscreenRenderingPolicy.lazy(), plugin));
       expect(plugin.delegates, hasLength(9));
 
+      // The default: five viewports of 600 px after the viewport.
+      await tester.pumpWidget(build(const OffscreenRenderingPolicy.eager(), plugin));
+      expect(plugin.delegates, hasLength(36));
+
       await tester.pumpWidget(
         build(
           const OffscreenRenderingPolicy.eager(cacheExtent: ScrollCacheExtent.pixels(2000)),

@@ -548,12 +548,16 @@ class OffscreenRenderingPolicy {
   /// [cacheExtent] so that their content can be scanned, measured, or scrolled
   /// to before entering the visible viewport.
   ///
-  /// There is no default for [cacheExtent]. Everything within it is built and
-  /// laid out in one frame, so a large extent on a long or endless list can
-  /// make the app unresponsive. The caller picks a value that is safe for its
-  /// content, for example a few viewports with [ScrollCacheExtent.viewport].
-  const OffscreenRenderingPolicy.eager({required ScrollCacheExtent this.cacheExtent})
-    : isEager = true;
+  /// By default [cacheExtent] is five viewports, before and after the
+  /// viewport. Content that is further away is not built.
+  ///
+  /// Everything within [cacheExtent] is built and laid out in one frame, so a
+  /// large extent on a long or endless list can make the app unresponsive. An
+  /// app whose content is known to be short and finite can pass a larger
+  /// extent to have all of it built.
+  const OffscreenRenderingPolicy.eager({
+    ScrollCacheExtent this.cacheExtent = const ScrollCacheExtent.viewport(5.0),
+  }) : isEager = true;
 
   /// Whether offscreen sliver children should be eagerly rendered.
   final bool isEager;

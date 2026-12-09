@@ -679,8 +679,8 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
       plugins: _activePlugins,
       // A text plugin cannot ask a lazy list to build its offscreen items.
       // The app does, while it wants the search to find them. It also picks
-      // how far: this page is short and finite, so a large extent is safe
-      // here. There is no default.
+      // how far. The default is five viewports. This page is short and
+      // finite, so it passes a larger extent to have all of it built.
       child: OffscreenContentRenderingStrategy(
         policy: _eagerLoadOffscreenText
             ? const OffscreenRenderingPolicy.eager(
