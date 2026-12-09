@@ -13,6 +13,7 @@ import 'plugins/search_in_page_plugin.dart';
 import 'plugins/seo_extractor_plugin.dart';
 import 'plugins/spellcheck_linter_plugin.dart';
 import 'plugins/stock_ticker_plugin.dart';
+import 'stage_demos.dart';
 import 'widgets/search_in_page_bar.dart';
 
 void main() {
@@ -28,7 +29,7 @@ class TextPluginsDemoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Text Plugins Demo',
+      title: 'Flutter Text Plugins Demo, $demoStageName',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -776,6 +777,16 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
                   ),
                 ),
                 const SizedBox(height: 20),
+                // The stage 2 and stage 3 builds of the demo show more: see
+                // stage_demos.dart.
+                if (demoStage >= 2) ...<Widget>[
+                  const Stage2DemoCard(),
+                  const SizedBox(height: 20),
+                ],
+                if (demoStage >= 3) ...<Widget>[
+                  const Stage3DemoCard(),
+                  const SizedBox(height: 20),
+                ],
                 _buildMovingTextCardSection(),
                 const SizedBox(height: 20),
                 _buildChangingTextCardSection(),
