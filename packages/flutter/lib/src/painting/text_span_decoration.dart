@@ -603,8 +603,9 @@ class _Decorator {
     for (final int index in _stylesOverlapping(start, end)) {
       final TextSpanDecoration decoration = _styles[index];
       final TextRange range = decoration.range;
-      if (decoration.style != null) {
-        style = style?.merge(decoration.style) ?? decoration.style;
+      final TextStyle? next = decoration.style;
+      if (next != null) {
+        style = style == null ? next : _mergeLaterWins(style, next);
       }
       if (decoration.recognizer != null) {
         recognizer = decoration.recognizer;
@@ -636,4 +637,52 @@ class _Decorator {
       semanticsIdentifier: inGroup ? null : span.semanticsIdentifier,
     );
   }
+}
+
+// Merges [next] onto [base] so that [next] wins every property that it sets.
+//
+// [TextStyle.merge] alone does not do that for two pairs of properties. A
+// style has either a color or a Paint for its glyphs ([TextStyle.color] or
+// [TextStyle.foreground]), and for its background
+// ([TextStyle.backgroundColor] or [TextStyle.background]), and
+// [TextStyle.merge] keeps the Paint when either side has one. So a Paint of
+// [base] would win over a color of [next]. Here it is dropped first.
+TextStyle _mergeLaterWins(TextStyle base, TextStyle next) {
+  // A style cannot have both of a pair, so a [next] that has the color has no
+  // Paint of its own.
+  final bool dropForeground = base.foreground != null && next.color != null;
+  final bool dropBackground = base.background != null && next.backgroundColor != null;
+  if (!dropForeground && !dropBackground) {
+    return base.merge(next);
+  }
+  // [TextStyle.copyWith] cannot set a property to null, so the style is built
+  // again. This has to list every property of [TextStyle].
+  return TextStyle(
+    inherit: base.inherit,
+    color: base.color,
+    backgroundColor: base.backgroundColor,
+    fontSize: base.fontSize,
+    fontWeight: base.fontWeight,
+    fontStyle: base.fontStyle,
+    letterSpacing: base.letterSpacing,
+    wordSpacing: base.wordSpacing,
+    textBaseline: base.textBaseline,
+    height: base.height,
+    leadingDistribution: base.leadingDistribution,
+    locale: base.locale,
+    foreground: dropForeground ? null : base.foreground,
+    background: dropBackground ? null : base.background,
+    shadows: base.shadows,
+    fontFeatures: base.fontFeatures,
+    fontVariations: base.fontVariations,
+    decoration: base.decoration,
+    decorationColor: base.decorationColor,
+    decorationStyle: base.decorationStyle,
+    decorationThickness: base.decorationThickness,
+    debugLabel: base.debugLabel,
+    // These two getters already have the package in them.
+    fontFamily: base.fontFamily,
+    fontFamilyFallback: base.fontFamilyFallback,
+    overflow: base.overflow,
+  ).merge(next);
 }
