@@ -48,6 +48,11 @@ void main() {
     expect(_style(1, 2, _yellow).hashCode, _style(1, 2, _yellow).hashCode);
     expect(_style(1, 2, _yellow), isNot(_style(1, 3, _yellow)));
     expect(_style(1, 2, _yellow), isNot(_style(1, 2, _red)));
+    expect(
+      const TextAttribute(range: TextRange(start: 1, end: 2)),
+      const TextAttribute(range: TextRange(start: 1, end: 2)),
+    );
+    expect(_style(1, 2, _yellow), isNot(const TextAttribute(range: TextRange(start: 1, end: 2))));
   });
 
   test('returns the same span when there is nothing to do', () {
@@ -57,6 +62,13 @@ void main() {
     expect(TextAttribute.applyAll(span, <TextAttribute>[_style(50, 60, _yellow)]), same(span));
     // A collapsed range.
     expect(TextAttribute.applyAll(span, <TextAttribute>[_style(3, 3, _yellow)]), same(span));
+    // An attribute without a style.
+    expect(
+      TextAttribute.applyAll(span, const <TextAttribute>[
+        TextAttribute(range: TextRange(start: 0, end: 5)),
+      ]),
+      same(span),
+    );
   });
 
   test('a range that is not valid or not normalized fails an assertion', () {
@@ -114,6 +126,42 @@ void main() {
       ('67', _red),
       ('89', null),
     ]);
+  });
+
+  test('a Paint wins over a Color, whichever comes later, as in TextStyle.merge', () {
+    final background = Paint()..color = const Color(0xFF00FF00);
+    final foreground = Paint()..color = const Color(0xFF0000FF);
+    const span = TextSpan(text: 'hello');
+
+    // The earlier attribute has the paints, the later one the colors.
+    InlineSpan result = TextAttribute.applyAll(span, <TextAttribute>[
+      _style(0, 5, TextStyle(background: background, foreground: foreground)),
+      _style(0, 5, const TextStyle(backgroundColor: Color(0xFFFFFF00), color: Color(0xFFFF0000))),
+    ]);
+    TextStyle style = _leaves(result).single.$2!;
+    expect(style.background, same(background));
+    expect(style.backgroundColor, isNull);
+    expect(style.foreground, same(foreground));
+    expect(style.color, isNull);
+
+    // The other way around: here the later one wins as usual.
+    result = TextAttribute.applyAll(span, <TextAttribute>[
+      _style(0, 5, const TextStyle(backgroundColor: Color(0xFFFFFF00), color: Color(0xFFFF0000))),
+      _style(0, 5, TextStyle(background: background, foreground: foreground)),
+    ]);
+    style = _leaves(result).single.$2!;
+    expect(style.background, same(background));
+    expect(style.backgroundColor, isNull);
+    expect(style.foreground, same(foreground));
+    expect(style.color, isNull);
+
+    // Two paints follow the rule: the later one wins.
+    final laterBackground = Paint()..color = const Color(0xFF00FFFF);
+    result = TextAttribute.applyAll(span, <TextAttribute>[
+      _style(0, 5, TextStyle(background: background)),
+      _style(0, 5, TextStyle(background: laterBackground)),
+    ]);
+    expect(_leaves(result).single.$2!.background, same(laterBackground));
   });
 
   test('the order of the list decides, not the order of the ranges', () {
@@ -305,32 +353,28 @@ void main() {
     }
   });
 
-  test('a span with a recognizer is never split', () {
+  test('a span with a recognizer is skipped', () {
     final tap = TapGestureRecognizer();
     addTearDown(tap.dispose);
+    final link = TextSpan(text: 'the docs', recognizer: tap, mouseCursor: SystemMouseCursors.help);
     final span = TextSpan(
       text: 'Read ',
       children: <InlineSpan>[
-        TextSpan(text: 'the docs', recognizer: tap, mouseCursor: SystemMouseCursors.help),
+        link,
         const TextSpan(text: ' now'),
       ],
     );
-    // Covers "ad the": the end of the first span and the start of the link.
-    final InlineSpan result = TextAttribute.applyAll(span, <TextAttribute>[_style(2, 8, _yellow)]);
-    // The whole link has the style.
+    // Covers "ad the docs n": crosses the link into the text before and after it.
+    final InlineSpan result = TextAttribute.applyAll(span, <TextAttribute>[_style(2, 15, _yellow)]);
+    // The link is kept by identity; the surrounding text is still attributed.
+    expect((result as TextSpan).children![2], same(link));
     expect(_leaves(result), <(String, TextStyle?)>[
       ('Re', null),
       ('ad ', _yellow),
-      ('the docs', _yellow),
-      (' now', null),
+      ('the docs', null),
+      (' n', _yellow),
+      ('ow', null),
     ]);
-    // A pointer finds the recognizer and the cursor on every character of the
-    // link.
-    for (var offset = 5; offset < 13; offset += 1) {
-      final hit = result.getSpanForPosition(TextPosition(offset: offset))! as TextSpan;
-      expect(hit.recognizer, same(tap), reason: 'offset $offset');
-      expect(hit.mouseCursor, SystemMouseCursors.help);
-    }
     // The link is still one entry for assistive technology.
     expect(
       combineSemanticsInfo(result.getSemanticsInformation()),
@@ -338,7 +382,7 @@ void main() {
     );
   });
 
-  test('a span with hover callbacks is never split', () {
+  test('a span with hover callbacks is skipped', () {
     void onEnter(PointerEnterEvent event) {}
     void onExit(PointerExitEvent event) {}
     for (final span in <TextSpan>[
@@ -348,44 +392,40 @@ void main() {
       final InlineSpan result = TextAttribute.applyAll(span, <TextAttribute>[
         _style(3, 7, _yellow),
       ]);
-      expect(_leaves(result), <(String, TextStyle?)>[('hover here', _yellow)]);
-      final piece = (result as TextSpan).children!.single as TextSpan;
-      expect(piece.onEnter, span.onEnter);
-      expect(piece.onExit, span.onExit);
+      expect(result, same(span));
     }
   });
 
-  test('a span with a semantics label is never split', () {
+  test('a span with a semantics label is skipped', () {
+    const labeled = TextSpan(text: 'GOOG', semanticsLabel: 'Alphabet');
     const span = TextSpan(
       children: <InlineSpan>[
         TextSpan(text: 'Buy '),
-        TextSpan(text: 'GOOG', semanticsLabel: 'Alphabet'),
+        labeled,
         TextSpan(text: ' now'),
       ],
     );
-    // Covers "y GO": half of the span with the label.
-    final InlineSpan result = TextAttribute.applyAll(span, <TextAttribute>[_style(2, 6, _yellow)]);
+    // Covers "y GOOG n": crosses the labeled span.
+    final InlineSpan result = TextAttribute.applyAll(span, <TextAttribute>[_style(2, 10, _yellow)]);
     expect(result.toPlainText(includeSemanticsLabels: false), 'Buy GOOG now');
     expect(result.toPlainText(), 'Buy Alphabet now');
-    // The whole span with the label has the style.
+    expect((result as TextSpan).children![1], same(labeled));
     expect(_leaves(result), <(String, TextStyle?)>[
       ('Bu', null),
       ('y ', _yellow),
-      ('GOOG', _yellow),
-      (' now', null),
+      ('GOOG', null),
+      (' n', _yellow),
+      ('ow', null),
     ]);
   });
 
-  test('a span with a semantics identifier is never split', () {
+  test('a span with a semantics identifier is skipped', () {
     const span = TextSpan(text: 'hello world', semanticsIdentifier: 'greeting');
-    // Two attributes that each cover a part: both apply to all of it.
     final InlineSpan result = TextAttribute.applyAll(span, <TextAttribute>[
       _style(0, 2, _yellow),
       _style(8, 9, _red),
     ]);
-    expect(_leaves(result), <(String, TextStyle?)>[('hello world', _yellow.merge(_red))]);
-    final piece = (result as TextSpan).children!.single as TextSpan;
-    expect(piece.semanticsIdentifier, 'greeting');
+    expect(result, same(span));
   });
 
   test('a placeholder is one code unit and is not changed', () {
