@@ -107,7 +107,6 @@ void main() {
     expect(paragraph.text, same(span));
     expect(paragraph.textSpan, same(span));
     expect(plugin.delegate!.textSpan, same(span));
-    expect(plugin.delegate!.isEditable, isFalse);
     expect(plugin.delegate!.textDirection, TextDirection.ltr);
   });
 

@@ -79,6 +79,10 @@ abstract class TextPlugin {
   /// This has to return equal attributes for equal state, and it must not
   /// change state. The result is compared with the result of the last call,
   /// and the text is left alone if they are equal.
+  ///
+  /// It must not call [TextDelegate.markNeedsAttributes], for any text. That
+  /// fails an assertion in debug mode: the plugin would be asked again in
+  /// every frame.
   List<TextAttribute> buildAttributes(TextDelegate delegate) => const <TextAttribute>[];
 
   /// Runs [callback] now if no frame is being produced, and otherwise at the
@@ -108,14 +112,13 @@ abstract class TextPlugin {
 ///
 /// A delegate does not expose the layout of the text or its render object.
 ///
-/// The listeners of a delegate are notified when its [text] changed, right
-/// before [TextPlugin.didUpdateText].
-class TextDelegate extends ChangeNotifier {
-  TextDelegate._(this._host, this.plugin) {
-    if (kFlutterMemoryAllocationsEnabled) {
-      ChangeNotifier.maybeDispatchObjectCreation(this);
-    }
-  }
+/// A delegate is not a [Listenable]. A plugin learns that the [text] changed
+/// from [TextPlugin.didUpdateText].
+///
+/// A delegate is good from [TextPlugin.didAddText] to
+/// [TextPlugin.didRemoveText].
+class TextDelegate {
+  TextDelegate._(this._host, this.plugin);
 
   final TextDelegateHostMixin _host;
 
@@ -162,9 +165,6 @@ class TextDelegate extends ChangeNotifier {
   /// The directionality of the text.
   TextDirection get textDirection => _host.textDirection;
 
-  /// Whether the user can edit the text.
-  bool get isEditable => _host.isTextEditable;
-
   /// Asks for [TextPlugin.buildAttributes] to be called for this text again.
   ///
   /// A plugin calls this when its attributes for this text may have changed,
@@ -179,20 +179,43 @@ class TextDelegate extends ChangeNotifier {
   /// those.
   ///
   /// After [TextPlugin.didRemoveText] this does nothing.
+  ///
+  /// This must not be called from [TextPlugin.buildAttributes], which must
+  /// not change state.
   void markNeedsAttributes() {
+    assert(() {
+      if (_debugBuildingAttributes) {
+        throw FlutterError.fromParts(<DiagnosticsNode>[
+          ErrorSummary(
+            'TextDelegate.markNeedsAttributes() was called during '
+            'TextPlugin.buildAttributes().',
+          ),
+          ErrorDescription(
+            'buildAttributes() must not change state. A plugin that asks for its '
+            'attributes again while they are being built would be asked again in '
+            'every frame.',
+          ),
+          ErrorHint(
+            'Call markNeedsAttributes() where the state of the plugin changes, for '
+            'example in the setter of a search query.',
+          ),
+        ]);
+      }
+      return true;
+    }());
     if (!_isDisposed) {
       _host._scheduleAttributes();
     }
   }
 
-  void _notifyTextChanged() => notifyListeners();
-
-  @override
-  void dispose() {
+  void _dispose() {
     _isDisposed = true;
-    super.dispose();
   }
 }
+
+// Whether a plugin is building its attributes right now, for any text.
+// [TextDelegate.markNeedsAttributes] must not be called then.
+bool _debugBuildingAttributes = false;
 
 /// A mixin for a text render object that takes [TextPlugin]s.
 ///
@@ -216,9 +239,6 @@ mixin TextDelegateHostMixin on RenderBox {
 
   /// The directionality of the text.
   TextDirection get textDirection;
-
-  /// Whether the user can edit the text.
-  bool get isTextEditable => false;
 
   /// Takes the text that this render object lays out and paints: [textSpan]
   /// with the attributes of the plugins.
@@ -331,14 +351,13 @@ mixin TextDelegateHostMixin on RenderBox {
     for (final MapEntry<TextPlugin, TextDelegate> entry in oldDelegates.entries) {
       if (!newDelegates.containsKey(entry.key)) {
         entry.key.didRemoveText(entry.value);
-        entry.value.dispose();
+        entry.value._dispose();
       }
     }
     for (final TextDelegate delegate in newDelegates.values.toList(growable: false)) {
       if (added.contains(delegate)) {
         delegate.plugin.didAddText(delegate);
       } else if (textChanged) {
-        delegate._notifyTextChanged();
         delegate.plugin.didUpdateText(delegate);
       }
     }
@@ -356,7 +375,7 @@ mixin TextDelegateHostMixin on RenderBox {
     _attributes = null;
     for (final delegate in delegates) {
       delegate.plugin.didRemoveText(delegate);
-      delegate.dispose();
+      delegate._dispose();
     }
   }
 
@@ -372,10 +391,22 @@ mixin TextDelegateHostMixin on RenderBox {
   // attributed text, unless neither the text nor the attributes changed.
   void _applyAttributes() {
     final InlineSpan span = textSpan;
-    final attributes = <TextAttribute>[
-      for (final TextDelegate delegate in _delegates.values)
-        ...delegate.plugin.buildAttributes(delegate),
-    ];
+    final List<TextAttribute> attributes;
+    assert(() {
+      _debugBuildingAttributes = true;
+      return true;
+    }());
+    try {
+      attributes = <TextAttribute>[
+        for (final TextDelegate delegate in _delegates.values)
+          ...delegate.plugin.buildAttributes(delegate),
+      ];
+    } finally {
+      assert(() {
+        _debugBuildingAttributes = false;
+        return true;
+      }());
+    }
     if (identical(_attributedFrom, span) && listEquals(_attributes, attributes)) {
       return;
     }

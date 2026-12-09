@@ -12,7 +12,7 @@ const Color _red = Color(0xFFFF0000);
 
 /// A render object that uses the mixin and records the text it is given.
 class _RenderTestText extends RenderBox with TextDelegateHostMixin {
-  _RenderTestText(this._span, this._textDirection, this._editable);
+  _RenderTestText(this._span, this._textDirection);
 
   InlineSpan _span;
   void updateSpan(InlineSpan value) {
@@ -26,7 +26,6 @@ class _RenderTestText extends RenderBox with TextDelegateHostMixin {
   }
 
   TextDirection _textDirection;
-  bool _editable;
 
   /// Every text that the mixin gave to this render object.
   final List<InlineSpan> applied = <InlineSpan>[];
@@ -39,9 +38,6 @@ class _RenderTestText extends RenderBox with TextDelegateHostMixin {
 
   @override
   TextDirection get textDirection => _textDirection;
-
-  @override
-  bool get isTextEditable => _editable;
 
   @override
   void applyAttributedTextSpan(InlineSpan span) {
@@ -58,24 +54,42 @@ class _RenderTestText extends RenderBox with TextDelegateHostMixin {
 }
 
 class _TestText extends LeafRenderObjectWidget {
-  const _TestText(this.span, {this.plugins, this.editable = false, super.key});
+  const _TestText(this.span, {this.plugins, super.key});
 
   final InlineSpan span;
   final List<TextPlugin>? plugins;
-  final bool editable;
 
   @override
   _RenderTestText createRenderObject(BuildContext context) {
-    return _RenderTestText(span, Directionality.of(context), editable)..textPlugins = plugins;
+    return _RenderTestText(span, Directionality.of(context))..textPlugins = plugins;
   }
 
   @override
   void updateRenderObject(BuildContext context, _RenderTestText renderObject) {
     renderObject
       .._textDirection = Directionality.of(context)
-      .._editable = editable
       ..updateSpan(span)
       ..textPlugins = plugins;
+  }
+}
+
+/// Asks for its attributes again while it builds them, which is a bug.
+class _MarksWhileBuildingPlugin extends TextPlugin {
+  bool mark = false;
+  final Set<TextDelegate> delegates = <TextDelegate>{};
+
+  @override
+  void didAddText(TextDelegate delegate) => delegates.add(delegate);
+
+  @override
+  void didRemoveText(TextDelegate delegate) => delegates.remove(delegate);
+
+  @override
+  List<TextAttribute> buildAttributes(TextDelegate delegate) {
+    if (mark) {
+      delegate.markNeedsAttributes();
+    }
+    return const <TextAttribute>[];
   }
 }
 
@@ -248,21 +262,40 @@ void main() {
     expect(_highlighted(renderObject.laidOut), <String>['world']);
   });
 
-  testWidgets('the listeners of a delegate are notified when its text changed', (
+  testWidgets('markNeedsAttributes during buildAttributes is an error', (
     WidgetTester tester,
   ) async {
+    final plugin = _MarksWhileBuildingPlugin();
+    await tester.pumpWidget(
+      _app(_TestText(const TextSpan(text: 'one'), plugins: <TextPlugin>[plugin])),
+    );
+    expect(tester.takeException(), isNull);
+
+    plugin.mark = true;
+    // Asked from outside of buildAttributes, which is allowed. The plugin is
+    // then asked for its attributes, and asks again from there.
+    plugin.delegates.single.markNeedsAttributes();
+    await tester.pump();
+    final Object? exception = tester.takeException();
+    expect(exception, isFlutterError);
+    expect(
+      (exception! as FlutterError).message,
+      contains('markNeedsAttributes() was called during TextPlugin.buildAttributes()'),
+    );
+    plugin.mark = false;
+  });
+
+  testWidgets('markNeedsAttributes after didRemoveText does nothing', (WidgetTester tester) async {
     final plugin = _WordPlugin('');
     await tester.pumpWidget(
       _app(_TestText(const TextSpan(text: 'one'), plugins: <TextPlugin>[plugin])),
     );
-    final texts = <String>[];
     final TextDelegate delegate = plugin.delegates.single;
-    delegate.addListener(() => texts.add(delegate.text));
+    await tester.pumpWidget(_app(const SizedBox()));
+    expect(plugin.log.last, 'remove:one');
 
-    await tester.pumpWidget(
-      _app(_TestText(const TextSpan(text: 'two'), plugins: <TextPlugin>[plugin])),
-    );
-    expect(texts, <String>['two']);
+    delegate.markNeedsAttributes();
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('markNeedsAttributes asks one text again, before the next frame is built', (
@@ -461,7 +494,7 @@ void main() {
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.rtl,
-        child: _TestText(span, plugins: <TextPlugin>[plugin], editable: true),
+        child: _TestText(span, plugins: <TextPlugin>[plugin]),
       ),
     );
     final TextDelegate delegate = plugin.delegates.single;
@@ -471,7 +504,6 @@ void main() {
     expect(delegate.placeholderRanges, const <TextRange>[TextRange(start: 4, end: 5)]);
     expect(delegate.textSpan, same(span));
     expect(delegate.textDirection, TextDirection.rtl);
-    expect(delegate.isEditable, isTrue);
     expect(delegate.plugin, same(plugin));
     // The delegate keeps the text of the app, also after attributes are applied.
     expect(_renderObject(tester).laidOut, isNot(same(span)));
