@@ -482,7 +482,7 @@ void main() {
   });
 
   testWidgets('a delegate has the text of the app', (WidgetTester tester) async {
-    final plugin = _WordPlugin('GOOG');
+    final plugin = _WordPlugin('today');
     const span = TextSpan(
       children: <InlineSpan>[
         TextSpan(text: 'Buy '),

@@ -237,7 +237,7 @@ void main() {
     _finishFrame();
   });
 
-  test('a recognizer of the app still gets its pointer around an attribute', () {
+  test('a span with a recognizer is skipped, and its recognizer still gets its pointer', () {
     final tap = TapGestureRecognizer();
     addTearDown(tap.dispose);
     final plugin = _WordPlugin('k he');
@@ -248,10 +248,10 @@ void main() {
       textPlugins: <TextPlugin>[plugin],
     );
     layout(paragraph, constraints: const BoxConstraints(maxWidth: 300));
-    // A span with a recognizer is not split: all of it has the attribute.
-    expect(_highlighted(paragraph), <String>['click here']);
+    // A span with a recognizer is skipped for now: it gets no attribute.
+    expect(_highlighted(paragraph), isEmpty);
 
-    // Before, inside and after the attribute.
+    // Before, inside and after the range of the attribute.
     for (final x in <double>[15, 55, 95]) {
       final result = BoxHitTestResult();
       expect(paragraph.hitTest(result, position: Offset(x, 5)), isTrue);
