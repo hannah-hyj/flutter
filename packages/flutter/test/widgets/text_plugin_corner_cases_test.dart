@@ -73,26 +73,60 @@ class _OtherWordPlugin extends _WordPlugin {
   _OtherWordPlugin(super.word, {super.color});
 }
 
-/// A plugin that listens, so that a scope notices a change of
-/// [needsOffscreenContent].
-class _OffscreenPlugin extends TextPlugin with ChangeNotifier {
+/// Records the texts it is given. It does not ask for offscreen content: a
+/// plugin cannot, the app does.
+class _OffscreenPlugin extends TextPlugin {
   final Set<TextDelegate> delegates = <TextDelegate>{};
-
-  bool get eager => _eager;
-  bool _eager = false;
-  set eager(bool value) {
-    _eager = value;
-    notifyListeners();
-  }
-
-  @override
-  bool get needsOffscreenContent => _eager;
 
   @override
   void didAddText(TextDelegate delegate) => delegates.add(delegate);
 
   @override
   void didRemoveText(TextDelegate delegate) => delegates.remove(delegate);
+}
+
+/// Asks for its decorations again while it builds them, which is a bug.
+class _MarksWhileBuildingPlugin extends TextPlugin {
+  bool mark = false;
+  final Set<TextDelegate> delegates = <TextDelegate>{};
+
+  @override
+  void didAddText(TextDelegate delegate) => delegates.add(delegate);
+
+  @override
+  void didRemoveText(TextDelegate delegate) => delegates.remove(delegate);
+
+  @override
+  List<TextSpanDecoration> buildDecorations(TextDelegate delegate) {
+    if (mark) {
+      delegate.markNeedsDecoration();
+    }
+    return const <TextSpanDecoration>[];
+  }
+}
+
+/// Asks for its decorations from the lifecycle callbacks, which is not needed
+/// and does nothing.
+class _MarksInCallbacksPlugin extends TextPlugin {
+  final List<String> log = <String>[];
+
+  @override
+  void didAddText(TextDelegate delegate) {
+    log.add('add');
+    delegate.markNeedsDecoration();
+  }
+
+  @override
+  void didUpdateText(TextDelegate delegate) {
+    log.add('update');
+    delegate.markNeedsDecoration();
+  }
+
+  @override
+  List<TextSpanDecoration> buildDecorations(TextDelegate delegate) {
+    log.add('build');
+    return const <TextSpanDecoration>[];
+  }
 }
 
 /// Asks to scroll to a text from inside its own didAddText.
@@ -493,7 +527,7 @@ void main() {
       expect(await orderOf(tester, plugin), <String>['a1', 'a2', 'b1', 'b2']);
     });
 
-    testWidgets('GAP: a reversed list is ordered bottom to top', (WidgetTester tester) async {
+    testWidgets('a reversed list is ordered top to bottom', (WidgetTester tester) async {
       final plugin = _WordPlugin('');
       await tester.pumpWidget(
         _app(
@@ -515,11 +549,11 @@ void main() {
         tester.getTopLeft(find.text('first child')).dy,
         greaterThan(tester.getTopLeft(find.text('third child')).dy),
       );
-      // Document order follows the children, not the screen.
-      expect(await orderOf(tester, plugin), <String>['first child', 'second child', 'third child']);
+      // The list says that it is read from its last child to its first.
+      expect(await orderOf(tester, plugin), <String>['third child', 'second child', 'first child']);
     });
 
-    testWidgets('GAP: a column that lays out upwards is ordered bottom to top', (
+    testWidgets('a column that lays out upwards is ordered top to bottom', (
       WidgetTester tester,
     ) async {
       final plugin = _WordPlugin('');
@@ -538,7 +572,87 @@ void main() {
         tester.getTopLeft(find.text('first child')).dy,
         greaterThan(tester.getTopLeft(find.text('second child')).dy),
       );
-      expect(await orderOf(tester, plugin), <String>['first child', 'second child']);
+      expect(await orderOf(tester, plugin), <String>['second child', 'first child']);
+    });
+
+    testWidgets('a kept-alive item of a lazy list is ordered by its index', (
+      WidgetTester tester,
+    ) async {
+      final plugin = _WordPlugin('');
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _app(
+          TextPluginScope(
+            plugin: plugin,
+            child: ListView.builder(
+              controller: controller,
+              itemCount: 100,
+              itemExtent: 100,
+              // So that the KeepAlive below is the widget that the list sees.
+              addAutomaticKeepAlives: false,
+              addRepaintBoundaries: false,
+              addSemanticIndexes: false,
+              itemBuilder: (BuildContext context, int index) {
+                // Items 1 and 3 stay mounted when they are scrolled away.
+                return KeepAlive(keepAlive: index == 1 || index == 3, child: Text('item $index'));
+              },
+            ),
+          ),
+        ),
+      );
+      controller.jumpTo(4000);
+      await tester.pump();
+      // The two kept-alive items are still given to the plugin.
+      expect(plugin.texts, containsAll(<String>['item 1', 'item 3', 'item 40']));
+      expect(plugin.texts, isNot(contains('item 2')));
+
+      final List<String> order = await orderOf(tester, plugin);
+      // They come first, in the order of their index, and not after the items
+      // that are on screen.
+      expect(order.take(2), <String>['item 1', 'item 3']);
+      expect(order.indexOf('item 3'), lessThan(order.indexOf('item 40')));
+      expect(
+        order.sublist(2),
+        <String>[for (final String text in order.sublist(2)) text]..sort(
+          (String a, String b) => int.parse(a.substring(5)).compareTo(int.parse(b.substring(5))),
+        ),
+      );
+    });
+  });
+
+  group('guardrails (3.8)', () {
+    testWidgets('markNeedsDecoration during buildDecorations is an error', (
+      WidgetTester tester,
+    ) async {
+      final plugin = _MarksWhileBuildingPlugin();
+      await tester.pumpWidget(_app(TextPluginScope(plugin: plugin, child: const Text('hello'))));
+      expect(tester.takeException(), isNull);
+
+      plugin.mark = true;
+      // The plugin asks from outside of buildDecorations, which is allowed.
+      // The framework then calls buildDecorations, where the plugin asks again.
+      plugin.delegates.single.markNeedsDecoration();
+      await tester.pump();
+      final Object? exception = tester.takeException();
+      expect(exception, isFlutterError);
+      expect(
+        (exception! as FlutterError).message,
+        contains('markNeedsDecoration() was called during TextPlugin.buildDecorations()'),
+      );
+      plugin.mark = false;
+    });
+
+    testWidgets('markNeedsDecoration in didAddText and didUpdateText does nothing', (
+      WidgetTester tester,
+    ) async {
+      final plugin = _MarksInCallbacksPlugin();
+      await tester.pumpWidget(_app(TextPluginScope(plugin: plugin, child: const Text('one'))));
+      await tester.pumpWidget(_app(TextPluginScope(plugin: plugin, child: const Text('two'))));
+      expect(tester.takeException(), isNull);
+      expect(plugin.log, <String>['add', 'build', 'update', 'build']);
+      // No frame was asked for: the decorations were built right after.
+      expect(tester.binding.hasScheduledFrame, isFalse);
     });
   });
 
@@ -654,88 +768,126 @@ void main() {
   });
 
   group('offscreen content (7.8)', () {
-    testWidgets('a plugin that asks for it gets the items of a lazy list that are off screen', (
-      WidgetTester tester,
-    ) async {
-      final plugin = _OffscreenPlugin();
-      addTearDown(plugin.dispose);
-      await tester.pumpWidget(
-        _app(
-          TextPluginScope(
-            plugin: plugin,
-            child: ListView.builder(
-              itemCount: 200,
-              itemExtent: 100,
-              itemBuilder: (BuildContext context, int index) => Text('item $index'),
-            ),
-          ),
+    Widget build(OffscreenRenderingPolicy? policy, TextPlugin plugin) {
+      final Widget list = ListView.builder(
+        itemCount: 200,
+        itemExtent: 100,
+        itemBuilder: (BuildContext context, int index) => Text('item $index'),
+      );
+      return _app(
+        TextPluginScope(
+          plugin: plugin,
+          child: policy == null
+              ? list
+              : OffscreenContentRenderingStrategy(policy: policy, child: list),
         ),
       );
-      expect(plugin.delegates, hasLength(9));
+    }
 
-      plugin.eager = true;
-      await tester.pump();
-      expect(plugin.delegates, hasLength(200));
-
-      plugin.eager = false;
-      await tester.pump();
+    testWidgets('a scope alone leaves a lazy list lazy', (WidgetTester tester) async {
+      final plugin = _OffscreenPlugin();
+      await tester.pumpWidget(build(null, plugin));
       expect(plugin.delegates, hasLength(9));
     });
 
-    testWidgets('a scroll view can stay lazy, or bound how far it builds', (
+    testWidgets('the app turns it on and off, and picks how far the list builds', (
       WidgetTester tester,
     ) async {
-      final plugin = _OffscreenPlugin().._eager = true;
-      addTearDown(plugin.dispose);
-      Widget build(OffscreenRenderingPolicy policy) {
+      final plugin = _OffscreenPlugin();
+      await tester.pumpWidget(build(const OffscreenRenderingPolicy.lazy(), plugin));
+      expect(plugin.delegates, hasLength(9));
+
+      await tester.pumpWidget(
+        build(
+          const OffscreenRenderingPolicy.eager(cacheExtent: ScrollCacheExtent.pixels(2000)),
+          plugin,
+        ),
+      );
+      // 600 px of viewport and 2,000 px of cache after it.
+      expect(plugin.delegates, hasLength(26));
+
+      await tester.pumpWidget(
+        build(
+          const OffscreenRenderingPolicy.eager(cacheExtent: ScrollCacheExtent.pixels(1e6)),
+          plugin,
+        ),
+      );
+      expect(plugin.delegates, hasLength(200));
+
+      await tester.pumpWidget(build(const OffscreenRenderingPolicy.lazy(), plugin));
+      expect(plugin.delegates, hasLength(9));
+    });
+  });
+
+  group('text that a plugin is not given (9.8)', () {
+    testWidgets('text that Visibility.of says is hidden is not given to plugins', (
+      WidgetTester tester,
+    ) async {
+      final plugin = _WordPlugin('');
+      Widget build({required int tab, required bool visible}) {
         return _app(
           TextPluginScope(
             plugin: plugin,
-            child: OffscreenContentRenderingStrategy(
-              policy: policy,
-              child: ListView.builder(
-                itemCount: 200,
-                itemExtent: 100,
-                itemBuilder: (BuildContext context, int index) => Text('item $index'),
-              ),
+            child: Column(
+              children: <Widget>[
+                const Text('always'),
+                IndexedStack(index: tab, children: const <Widget>[Text('tab 0'), Text('tab 1')]),
+                Visibility(visible: visible, maintainState: true, child: const Text('maintained')),
+              ],
             ),
           ),
         );
       }
 
-      await tester.pumpWidget(build(const OffscreenRenderingPolicy.lazy()));
-      expect(plugin.delegates, hasLength(9));
+      await tester.pumpWidget(build(tab: 0, visible: true));
+      expect(plugin.texts, <String>['always', 'maintained', 'tab 0']);
 
-      await tester.pumpWidget(
-        build(const OffscreenRenderingPolicy.eager(cacheExtent: ScrollCacheExtent.pixels(2000))),
-      );
-      // 600 px of viewport and 2,000 px of cache after it.
-      expect(plugin.delegates, hasLength(26));
+      // The hidden text stays mounted. The plugin is told that it is gone, and
+      // that the text that is shown now has appeared.
+      await tester.pumpWidget(build(tab: 1, visible: false));
+      expect(find.text('tab 0', skipOffstage: false), findsOneWidget);
+      expect(find.text('maintained', skipOffstage: false), findsOneWidget);
+      expect(plugin.texts, <String>['always', 'tab 1']);
+
+      await tester.pumpWidget(build(tab: 0, visible: true));
+      expect(plugin.texts, <String>['always', 'maintained', 'tab 0']);
     });
-  });
 
-  group('text that a plugin is not given (9.8)', () {
-    testWidgets(
-      'GAP: a child of Offstage and a hidden child of IndexedStack are given to plugins',
-      (WidgetTester tester) async {
-        final plugin = _WordPlugin('');
-        await tester.pumpWidget(
-          _app(
-            TextPluginScope(
-              plugin: plugin,
-              child: const Column(
-                children: <Widget>[
-                  Text('visible'),
-                  Offstage(child: Text('offstage')),
-                  IndexedStack(children: <Widget>[Text('shown tab'), Text('hidden tab')]),
-                ],
-              ),
+    testWidgets('a scope below the hidden widget does not give its text either', (
+      WidgetTester tester,
+    ) async {
+      final plugin = _WordPlugin('');
+      await tester.pumpWidget(
+        _app(
+          IndexedStack(
+            children: <Widget>[
+              const Text('shown'),
+              TextPluginScope(plugin: plugin, child: const Text('hidden tab')),
+            ],
+          ),
+        ),
+      );
+      expect(plugin.texts, isEmpty);
+    });
+
+    testWidgets('GAP: a child of a bare Offstage is given to plugins', (WidgetTester tester) async {
+      final plugin = _WordPlugin('');
+      await tester.pumpWidget(
+        _app(
+          TextPluginScope(
+            plugin: plugin,
+            child: const Column(
+              children: <Widget>[
+                Text('visible'),
+                Offstage(child: Text('offstage')),
+              ],
             ),
           ),
-        );
-        expect(plugin.texts, <String>['hidden tab', 'offstage', 'shown tab', 'visible']);
-      },
-    );
+        ),
+      );
+      // Offstage does not say that its child is hidden (Visibility.of).
+      expect(plugin.texts, <String>['offstage', 'visible']);
+    });
 
     testWidgets('obscureText that changes while the field is mounted', (WidgetTester tester) async {
       final plugin = _WordPlugin('');

@@ -544,12 +544,16 @@ class OffscreenRenderingPolicy {
   /// built and laid out lazily on demand as they scroll into view.
   const OffscreenRenderingPolicy.lazy() : isEager = false, cacheExtent = null;
 
-  /// Offscreen sliver children in finite slivers are eagerly built and laid out
-  /// within [cacheExtent] so that their content can be scanned, measured, or
-  /// scrolled to before entering the visible viewport.
-  const OffscreenRenderingPolicy.eager({
-    ScrollCacheExtent this.cacheExtent = const ScrollCacheExtent.pixels(1e6),
-  }) : isEager = true;
+  /// Offscreen sliver children are eagerly built and laid out within
+  /// [cacheExtent] so that their content can be scanned, measured, or scrolled
+  /// to before entering the visible viewport.
+  ///
+  /// There is no default for [cacheExtent]. Everything within it is built and
+  /// laid out in one frame, so a large extent on a long or endless list can
+  /// make the app unresponsive. The caller picks a value that is safe for its
+  /// content, for example a few viewports with [ScrollCacheExtent.viewport].
+  const OffscreenRenderingPolicy.eager({required ScrollCacheExtent this.cacheExtent})
+    : isEager = true;
 
   /// Whether offscreen sliver children should be eagerly rendered.
   final bool isEager;
@@ -587,12 +591,11 @@ class OffscreenRenderingPolicy {
 ///
 /// Wrapping a scrollable subtree in [OffscreenContentRenderingStrategy] with
 /// [OffscreenRenderingPolicy.eager] instructs descendant viewports to expand
-/// their cache extent and eagerly render offscreen sliver children. This is
-/// used automatically by [TextPluginScope] when an active [TextPlugin] has
-/// [TextPlugin.needsOffscreenContent] set to `true` (for example, during
-/// "Find in Page" / `Ctrl+F` search), and can also be placed directly in the
-/// widget tree by applications to override or bound the offscreen rendering
-/// policy for a specific subtree.
+/// their cache extent and eagerly render offscreen sliver children. An app
+/// does this while a feature needs content that is off screen, for example
+/// while the search bar of a "Find in Page" (`Ctrl+F`) search is open, so that
+/// a [TextPlugin] is given the text of items that are not built otherwise.
+/// Nothing in the framework installs it.
 class OffscreenContentRenderingStrategy extends InheritedWidget {
   /// Creates an [OffscreenContentRenderingStrategy] that applies [policy] to
   /// descendant scrollable viewports.

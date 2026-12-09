@@ -78,17 +78,6 @@ abstract class TextPlugin {
   /// const constructors so that they can be used in const expressions.
   const TextPlugin();
 
-  /// Whether this plugin requires offscreen content in scrollable viewports to
-  /// be rendered so it can be discovered and navigated to (for example,
-  /// "Find in Page" / `Ctrl+F` search).
-  ///
-  /// If a [TextPlugin] also implements [Listenable], [TextPluginScope] listens
-  /// to it and updates the [OffscreenContentRenderingStrategy] whenever this
-  /// changes.
-  ///
-  /// Defaults to `false`.
-  bool get needsOffscreenContent => false;
-
   /// Whether this plugin shows the selection of static text, so that
   /// [RenderParagraph] does not paint its own highlight.
   @internal
@@ -210,11 +199,6 @@ abstract class TextPlugin {
     final RenderObject thisBranch = thisAncestors[thisIndex];
     final RenderObject otherBranch = otherAncestors[otherIndex];
 
-    final int? siblingOrder = _compareSiblings(thisBranch, otherBranch);
-    if (siblingOrder != null) {
-      return siblingOrder;
-    }
-
     var comparisonResult = 0;
     void findFirstChild(RenderObject child) {
       if (comparisonResult != 0) {
@@ -227,33 +211,12 @@ abstract class TextPlugin {
       }
     }
 
-    commonParent.visitChildren(findFirstChild);
+    // The parent says in which order its children are read. That is not
+    // always the order of its child list: a reversed list shows its children
+    // from the bottom to the top, and a sliver list keeps its kept-alive
+    // children in a separate list.
+    commonParent.visitChildrenInReadingOrder(findFirstChild);
     return comparisonResult;
-  }
-
-  static RenderObject? _nextSibling(RenderObject? node) {
-    final ParentData? parentData = node?.parentData;
-    return parentData is ContainerParentDataMixin<RenderObject> ? parentData.nextSibling : null;
-  }
-
-  static int? _compareSiblings(RenderObject a, RenderObject b) {
-    if (a.parentData is! ContainerParentDataMixin<RenderObject> ||
-        b.parentData is! ContainerParentDataMixin<RenderObject>) {
-      return null;
-    }
-    RenderObject? afterA = _nextSibling(a);
-    RenderObject? afterB = _nextSibling(b);
-    while (afterA != null || afterB != null) {
-      if (identical(afterA, b)) {
-        return -1;
-      }
-      if (identical(afterB, a)) {
-        return 1;
-      }
-      afterA = _nextSibling(afterA);
-      afterB = _nextSibling(afterB);
-    }
-    return null;
   }
 
   /// Sorts [delegates] in place into logical document order, the order that
@@ -298,7 +261,7 @@ abstract class TextPlugin {
       if (atNode != null) {
         sorted.addAll(atNode);
       }
-      node.visitChildren((RenderObject child) {
+      node.visitChildrenInReadingOrder((RenderObject child) {
         if (marked.contains(child)) {
           visit(child);
         }
@@ -320,15 +283,10 @@ abstract class TextPlugin {
 ///  * Ask for [TextPlugin.buildDecorations] to be called again
 ///    ([markNeedsDecoration]).
 ///  * Scroll enclosing viewports to reveal a range ([ensureVisible]).
-///  * Listen for changes of the text and of the selection ([addListener]).
 ///
 /// The delegate does not expose the layout of the text.
-class TextDelegate extends ChangeNotifier {
-  TextDelegate._(this._set, this.plugin) {
-    if (kFlutterMemoryAllocationsEnabled) {
-      ChangeNotifier.maybeDispatchObjectCreation(this);
-    }
-  }
+class TextDelegate {
+  TextDelegate._(this._set, this.plugin);
 
   final TextDelegateSet _set;
 
@@ -401,10 +359,15 @@ class TextDelegate extends ChangeNotifier {
   ui.TextDirection get textDirection => _set.textDirection;
 
   /// Whether the text can be edited.
+  ///
+  /// This is for stage 2: a plugin cannot put a recognizer on the text of a
+  /// field that can be edited. Stage 1 has no such getter.
   bool get isEditable => _set.isEditable;
 
   /// Whether the text is in a [SelectableRegion] or is a text field, so that
   /// a pointer can select in it.
+  ///
+  /// This is for stage 2. Stage 1 has no such getter.
   bool get isSelectable => _set.isEditable || (_host?.isSelectable ?? false);
 
   /// Whether the render object of the text is attached to the render tree.
@@ -422,6 +385,26 @@ class TextDelegate extends ChangeNotifier {
   /// or [TextPlugin.didUpdateText]: the decorations are built right after
   /// those.
   void markNeedsDecoration() {
+    assert(() {
+      if (TextDelegateSet._debugBuildingDecorations) {
+        throw FlutterError.fromParts(<DiagnosticsNode>[
+          ErrorSummary(
+            'TextDelegate.markNeedsDecoration() was called during '
+            'TextPlugin.buildDecorations().',
+          ),
+          ErrorDescription(
+            'buildDecorations() must not change state. A plugin that asks for its '
+            'decorations again while they are being built would be asked again in '
+            'every frame.',
+          ),
+          ErrorHint(
+            'Call markNeedsDecoration() where the state of the plugin changes, for '
+            'example in the setter of a search query.',
+          ),
+        ]);
+      }
+      return true;
+    }());
     if (!_isDisposed) {
       _set._markNeedsDecoration();
     }
@@ -469,14 +452,8 @@ class TextDelegate extends ChangeNotifier {
     host.showOnScreen(descendant: host, rect: rect, duration: duration, curve: curve);
   }
 
-  void _notifyChanged() {
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
+  void _dispose() {
     _isDisposed = true;
-    super.dispose();
   }
 }
 
@@ -604,7 +581,6 @@ class TextDelegateSet {
     if (same) {
       if (textChanged) {
         for (final TextDelegate delegate in oldDelegates.values.toList(growable: false)) {
-          delegate._notifyChanged();
           delegate.plugin.didUpdateText(delegate);
         }
       }
@@ -630,14 +606,13 @@ class TextDelegateSet {
     for (final MapEntry<TextPlugin, TextDelegate> entry in oldDelegates.entries) {
       if (!newDelegates.containsKey(entry.key)) {
         entry.key.didRemoveText(entry.value);
-        entry.value.dispose();
+        entry.value._dispose();
       }
     }
     for (final TextDelegate delegate in newDelegates.values.toList(growable: false)) {
       if (added.contains(delegate)) {
         delegate.plugin.didAddText(delegate);
       } else if (textChanged) {
-        delegate._notifyChanged();
         delegate.plugin.didUpdateText(delegate);
       }
     }
@@ -646,6 +621,10 @@ class TextDelegateSet {
   DecoratedTextSpan? _decorated;
   InlineSpan? _decoratedFrom;
   List<TextSpanDecoration>? _decorations;
+
+  // Whether a plugin is building its decorations right now, for any text.
+  // [TextDelegate.markNeedsDecoration] must not be called then.
+  static bool _debugBuildingDecorations = false;
 
   /// How many times a decorated span was built by [decorate], for tests and
   /// benchmarks.
@@ -664,7 +643,19 @@ class TextDelegateSet {
     List<TextSpanDecoration>? decorations;
     for (final TextDelegate delegate in _delegates.values) {
       debugBuildDecorationsCount += 1;
-      final List<TextSpanDecoration> own = delegate.plugin.buildDecorations(delegate);
+      final List<TextSpanDecoration> own;
+      assert(() {
+        _debugBuildingDecorations = true;
+        return true;
+      }());
+      try {
+        own = delegate.plugin.buildDecorations(delegate);
+      } finally {
+        assert(() {
+          _debugBuildingDecorations = false;
+          return true;
+        }());
+      }
       if (own.isEmpty) {
         continue;
       }
@@ -767,13 +758,6 @@ class TextDelegateSet {
     }
   }
 
-  /// Notifies the listeners of every delegate, without a plugin callback.
-  void notifyListeners() {
-    for (final TextDelegate delegate in _delegates.values.toList(growable: false)) {
-      delegate._notifyChanged();
-    }
-  }
-
   /// Tells every plugin that the text is gone, and disposes the delegates.
   void dispose() {
     if (_disposed) {
@@ -784,7 +768,7 @@ class TextDelegateSet {
     _delegates = <TextPlugin, TextDelegate>{};
     for (final delegate in delegates) {
       delegate.plugin.didRemoveText(delegate);
-      delegate.dispose();
+      delegate._dispose();
     }
     _host = null;
   }
@@ -808,7 +792,8 @@ mixin TextDelegateHostMixin on RenderBox {
   /// The directionality of the text.
   ui.TextDirection get textDirection;
 
-  /// Whether the text can be edited.
+  /// Whether the text can be edited. For stage 2, see
+  /// [TextDelegate.isEditable].
   bool get isTextEditable => false;
 
   /// Whether a pointer can select in the text.
@@ -1002,13 +987,18 @@ mixin TextDelegateHostMixin on RenderBox {
     return false;
   }
 
-  /// Notifies the listeners of every [TextDelegate] of this render object,
-  /// without a [TextPlugin] callback.
+  /// Asks the plugin that shows the selection, if there is one, for its
+  /// decorations again.
   ///
-  /// Call this when something that a delegate exposes changed and the text
-  /// did not, for example [selections] or [selectionColor].
-  void notifyTextDelegateListeners() {
-    _activeSet?.notifyListeners();
+  /// This is for the selection experiment
+  /// ([TextPlugin.handlesSelectionHighlight]). The render object calls it when
+  /// [selections] or [selectionColor] changed and the text did not. A
+  /// [TextDelegate] is not a [Listenable], so the render object asks for the
+  /// decorations itself.
+  void markSelectionDecorationsDirty() {
+    if (hasSelectionHighlightPlugin) {
+      _activeSet!._markNeedsDecoration();
+    }
   }
 
   bool _hasValidLayout = false;

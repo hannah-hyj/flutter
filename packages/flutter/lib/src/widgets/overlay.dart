@@ -24,10 +24,10 @@ import 'package:flutter/scheduler.dart';
 
 import 'basic.dart';
 import 'framework.dart';
+import 'indexed_stack.dart';
 import 'layout_builder.dart';
 import 'lookup_boundary.dart';
 import 'media_query.dart';
-import 'text_plugin.dart';
 import 'ticker_provider.dart';
 
 /// The signature of the widget builder callback used in
@@ -422,9 +422,9 @@ class _OverlayEntryWidgetState extends State<_OverlayEntryWidget> {
     return TickerMode(
       enabled: widget.tickerEnabled,
       // An entry below an opaque entry is kept mounted but is not laid out or
-      // painted. Its text is not given to text plugins while it is covered.
-      child: TextPluginSuspension(
-        suspended: !widget.tickerEnabled,
+      // painted. Its subtree is told so, see Visibility.of.
+      child: VisibilityScope(
+        isVisible: widget.tickerEnabled,
         child: _RenderTheaterMarker(
           theater: _theater,
           overlayEntryWidgetState: this,

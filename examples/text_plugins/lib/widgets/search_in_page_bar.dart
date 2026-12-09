@@ -23,6 +23,8 @@ class DockedSearchInPageBar extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.onClose,
+    required this.eagerLoadOffscreenText,
+    required this.onEagerLoadOffscreenTextChanged,
     this.hintText = 'Find in page...',
     this.options = const <Widget>[],
   });
@@ -38,6 +40,14 @@ class DockedSearchInPageBar extends StatelessWidget {
 
   /// Called when the close button is pressed.
   final VoidCallback onClose;
+
+  /// Whether the app builds the content of lazy lists that is off screen, so
+  /// that the search finds it. The app owns this, not the plugin: it wraps its
+  /// content in an [OffscreenContentRenderingStrategy].
+  final bool eagerLoadOffscreenText;
+
+  /// Called when the user toggles [eagerLoadOffscreenText].
+  final ValueChanged<bool> onEagerLoadOffscreenTextChanged;
 
   /// The hint shown in the empty query text field.
   final String hintText;
@@ -75,7 +85,11 @@ class DockedSearchInPageBar extends StatelessWidget {
               const SizedBox(width: 6),
               _CaseSensitiveChip(plugin: plugin, compact: true),
               const SizedBox(width: 6),
-              _EagerLoadChip(plugin: plugin, compact: true),
+              _EagerLoadChip(
+                selected: eagerLoadOffscreenText,
+                onSelected: onEagerLoadOffscreenTextChanged,
+                compact: true,
+              ),
               for (final Widget option in options) ...<Widget>[
                 const SizedBox(width: 6),
                 option,
@@ -103,6 +117,8 @@ class FloatingSearchInPageBar extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.onClose,
+    required this.eagerLoadOffscreenText,
+    required this.onEagerLoadOffscreenTextChanged,
     this.onDragUpdate,
     this.hintText = 'Find in page...',
     this.options = const <Widget>[],
@@ -119,6 +135,14 @@ class FloatingSearchInPageBar extends StatelessWidget {
 
   /// Called when the close button is pressed.
   final VoidCallback onClose;
+
+  /// Whether the app builds the content of lazy lists that is off screen, so
+  /// that the search finds it. The app owns this, not the plugin: it wraps its
+  /// content in an [OffscreenContentRenderingStrategy].
+  final bool eagerLoadOffscreenText;
+
+  /// Called when the user toggles [eagerLoadOffscreenText].
+  final ValueChanged<bool> onEagerLoadOffscreenTextChanged;
 
   /// Called with the distance moved when the drag handle is dragged.
   final ValueChanged<Offset>? onDragUpdate;
@@ -194,7 +218,10 @@ class FloatingSearchInPageBar extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       _CaseSensitiveChip(plugin: plugin),
-                      _EagerLoadChip(plugin: plugin),
+                      _EagerLoadChip(
+                        selected: eagerLoadOffscreenText,
+                        onSelected: onEagerLoadOffscreenTextChanged,
+                      ),
                       ...options,
                     ],
                   ),
@@ -327,11 +354,17 @@ class _CaseSensitiveChip extends StatelessWidget {
   }
 }
 
-/// Toggles [SearchInPagePlugin.eagerLoadOffscreenText].
+/// Toggles whether the app builds the content of lazy lists that is off
+/// screen.
 class _EagerLoadChip extends StatelessWidget {
-  const _EagerLoadChip({required this.plugin, this.compact = false});
+  const _EagerLoadChip({
+    required this.selected,
+    required this.onSelected,
+    this.compact = false,
+  });
 
-  final SearchInPagePlugin plugin;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
   final bool compact;
 
   @override
@@ -348,10 +381,8 @@ class _EagerLoadChip extends StatelessWidget {
       ),
       tooltip:
           'Eagerly lay out offscreen SliverList items (auto-enabled on Ctrl+F)',
-      selected: plugin.eagerLoadOffscreenText,
-      onSelected: (bool value) {
-        plugin.eagerLoadOffscreenText = value;
-      },
+      selected: selected,
+      onSelected: onSelected,
     );
   }
 }

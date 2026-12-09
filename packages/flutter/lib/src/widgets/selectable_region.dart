@@ -3752,25 +3752,10 @@ final class SelectionListenerNotifier extends ChangeNotifier {
 bool debugSelectionHighlightAsTextPlugin = false;
 
 class _SelectionHighlightTextPlugin extends TextPlugin {
-  final Map<TextDelegate, VoidCallback> _listeners = <TextDelegate, VoidCallback>{};
-
+  // The render object of a text asks for the decorations of this plugin again
+  // when its selection changed (TextDelegateHostMixin.markSelectionDecorationsDirty).
   @override
   bool get handlesSelectionHighlight => true;
-
-  @override
-  void didAddText(TextDelegate delegate) {
-    void listener() => delegate.markNeedsDecoration();
-    _listeners[delegate] = listener;
-    delegate.addListener(listener);
-  }
-
-  @override
-  void didRemoveText(TextDelegate delegate) {
-    final VoidCallback? listener = _listeners.remove(delegate);
-    if (listener != null) {
-      delegate.removeListener(listener);
-    }
-  }
 
   @override
   List<TextSpanDecoration> buildDecorations(TextDelegate delegate) {

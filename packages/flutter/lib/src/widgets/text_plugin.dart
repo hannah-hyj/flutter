@@ -7,6 +7,7 @@
 /// @docImport 'overlay.dart';
 /// @docImport 'scroll_view.dart';
 /// @docImport 'text.dart';
+/// @docImport 'viewport.dart';
 library;
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import 'package:flutter/rendering.dart';
 
 import 'basic.dart';
 import 'framework.dart';
+import 'indexed_stack.dart';
 import 'overlay.dart';
 import 'viewport.dart';
 
@@ -28,28 +30,26 @@ import 'viewport.dart';
 /// To exclude a subtree from any ancestor [TextPluginScope]s, wrap the subtree
 /// in [TextPluginScope.none].
 ///
-/// Text in a route that is covered by an opaque route is not given to any
-/// plugin, even though the route is still mounted. The [Overlay] suspends
-/// plugins for an [OverlayEntry] below an [OverlayEntry.opaque] entry, and
-/// gives the text back when the entry is uncovered. A plugin gets
-/// [TextPlugin.didRemoveText] and [TextPlugin.didAddText] for it.
+/// Text that is mounted but marked as not visible is not given to any plugin.
+/// A text is not visible when [Visibility.of] is false for it: below a hidden
+/// [Visibility], in a child of an [IndexedStack] that is not shown, and in a
+/// route that is covered by an opaque route (an [OverlayEntry] below an
+/// [OverlayEntry.opaque] entry). A plugin gets [TextPlugin.didRemoveText] when
+/// the text is hidden and [TextPlugin.didAddText] when it is shown again.
 ///
-/// If any installed [TextPlugin] has [TextPlugin.needsOffscreenContent] set to
-/// `true`, [TextPluginScope] configures descendant
-/// scrollable viewports (such as [ListView], [CustomScrollView], and
-/// [Viewport]) via [OffscreenContentRenderingStrategy] with
-/// [OffscreenRenderingPolicy.eager] so that offscreen sliver children are
-/// eagerly rendered. Applications can also place an
-/// [OffscreenContentRenderingStrategy] directly inside a [TextPluginScope] to
-/// override the policy for a specific scrollable subtree.
+/// A scope does not change how scrollable viewports build their children. A
+/// lazy list only builds the items near the viewport, so a plugin is only
+/// given those. An app that wants a plugin to be given text that is further
+/// away, for example while a search bar is open, wraps its content in an
+/// [OffscreenContentRenderingStrategy].
 ///
 /// See also:
 ///
 ///  * [TextPlugin], the interface implemented by text plugins.
 ///  * [TextDelegate], the handle given to a [TextPlugin] for each text widget
 ///    in its scope.
-///  * [OffscreenContentRenderingStrategy], which controls how descendant
-///    viewports render offscreen sliver content.
+///  * [OffscreenContentRenderingStrategy], with which an app asks lazy lists
+///    to build content that is off screen.
 class TextPluginScope extends StatefulWidget {
   /// Creates a scope that installs [plugin] for all [Text], [RichText], and
   /// [EditableText] widgets in [child], composing with any ancestor
@@ -135,10 +135,18 @@ class TextPluginScope extends StatefulWidget {
   /// Returns the list of active [TextPlugin]s enclosing the given [context],
   /// in installation order (outermost scope first), or `null` if no [TextPluginScope] is present (or if disabled via
   /// [TextPluginScope.none]).
+  ///
+  /// Also returns null if [context] is not visible ([Visibility.of]): text
+  /// that is mounted but hidden is not given to plugins.
   static List<TextPlugin>? maybeOf(BuildContext context) {
     final _InheritedTextPluginScope? scope = context
         .dependOnInheritedWidgetOfExactType<_InheritedTextPluginScope>();
     if (scope == null || scope.plugins.isEmpty) {
+      return null;
+    }
+    // Asked only when there are plugins, so a text outside of any scope does
+    // not depend on the visibility of its ancestors.
+    if (!Visibility.of(context)) {
       return null;
     }
     return scope.plugins;
@@ -170,7 +178,6 @@ class TextPluginScope extends StatefulWidget {
 
 class _TextPluginScopeState extends State<TextPluginScope> {
   final List<Listenable> _listenedPlugins = <Listenable>[];
-  bool _localRequiresOffscreenScan = false;
   int _decorationVersion = 0;
 
   List<TextPlugin> get _ownPlugins => <TextPlugin>[
@@ -178,27 +185,16 @@ class _TextPluginScopeState extends State<TextPluginScope> {
     ...?widget.plugins,
   ];
 
-  bool _computeLocalRequiresOffscreenScan() {
-    if (widget._disabled) {
-      return false;
-    }
-    for (final TextPlugin item in _ownPlugins) {
-      if (item.needsOffscreenContent) {
-        return true;
-      }
-    }
-    return false;
-  }
-
+  // Experiment only: a plugin with [TextPlugin.notifiesDecorationChanges] is
+  // listened to. The scope has no other reason to listen to a plugin.
   void _subscribeToPlugins() {
     for (final TextPlugin item in _ownPlugins) {
-      if (item is Listenable) {
+      if (item is Listenable && item.notifiesDecorationChanges) {
         final listenable = item as Listenable;
         listenable.addListener(_handlePluginChanged);
         _listenedPlugins.add(listenable);
       }
     }
-    _localRequiresOffscreenScan = _computeLocalRequiresOffscreenScan();
   }
 
   void _unsubscribeFromPlugins() {
@@ -209,9 +205,7 @@ class _TextPluginScopeState extends State<TextPluginScope> {
   }
 
   void _handlePluginChanged() {
-    final bool updated = _computeLocalRequiresOffscreenScan();
-    final bool redecorate = _ownPlugins.any((TextPlugin item) => item.notifiesDecorationChanges);
-    if (updated == _localRequiresOffscreenScan && !redecorate) {
+    if (!_ownPlugins.any((TextPlugin item) => item.notifiesDecorationChanges)) {
       return;
     }
     assert(() {
@@ -232,10 +226,7 @@ class _TextPluginScopeState extends State<TextPluginScope> {
       return true;
     }());
     setState(() {
-      _localRequiresOffscreenScan = updated;
-      if (redecorate) {
-        _decorationVersion += 1;
-      }
+      _decorationVersion += 1;
     });
   }
 
@@ -262,23 +253,14 @@ class _TextPluginScopeState extends State<TextPluginScope> {
   Widget build(BuildContext context) {
     final _InheritedTextPluginScope? ancestorScope = context
         .dependOnInheritedWidgetOfExactType<_InheritedTextPluginScope>();
-    // While an ancestor suspends plugins, this scope does not install its own
-    // either. The widgets built here stay the same, so that the subtree keeps
-    // its state when the suspension starts and ends.
-    final bool suspended = ancestorScope?.suspended ?? false;
-    if (widget._disabled || suspended) {
-      return OffscreenContentRenderingStrategy(
-        policy: const OffscreenRenderingPolicy.lazy(),
-        child: _InheritedTextPluginScope(
-          pluginMap: const <Type, TextPlugin>{},
-          plugins: const <TextPlugin>[],
-          suspended: suspended,
-          decorationLayer: ancestorScope?.decorationLayer,
-          child: widget.child,
-        ),
+    if (widget._disabled) {
+      return _InheritedTextPluginScope(
+        pluginMap: const <Type, TextPlugin>{},
+        plugins: const <TextPlugin>[],
+        decorationLayer: ancestorScope?.decorationLayer,
+        child: widget.child,
       );
     }
-    final OffscreenRenderingPolicy inheritedPolicy = OffscreenContentRenderingStrategy.of(context);
     final Set<Type>? excludedTypes = widget.types;
     final pluginMap = <Type, TextPlugin>{};
     if (ancestorScope != null) {
@@ -297,83 +279,13 @@ class _TextPluginScopeState extends State<TextPluginScope> {
     // In the order in which the plugins are installed: the outermost scope
     // first, and within a scope in the order of its list.
     final List<TextPlugin> orderedPlugins = pluginMap.values.toList(growable: false);
-    final bool activePluginsRequireScan = orderedPlugins.any(
-      (TextPlugin item) => item.needsOffscreenContent,
-    );
-    final effectivePolicy = excludedTypes != null
-        ? (activePluginsRequireScan
-              ? const OffscreenRenderingPolicy.eager()
-              : const OffscreenRenderingPolicy.lazy())
-        : ((inheritedPolicy.isEager || _localRequiresOffscreenScan)
-              ? (inheritedPolicy.isEager ? inheritedPolicy : const OffscreenRenderingPolicy.eager())
-              : const OffscreenRenderingPolicy.lazy());
-    return OffscreenContentRenderingStrategy(
-      policy: effectivePolicy,
-      child: _InheritedTextPluginScope(
-        pluginMap: Map<Type, TextPlugin>.unmodifiable(pluginMap),
-        plugins: List<TextPlugin>.unmodifiable(orderedPlugins),
-        decorationLayer: widget.decorationLayer ?? ancestorScope?.decorationLayer,
-        decorationVersion: (ancestorScope?.decorationVersion ?? 0) + _decorationVersion,
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-/// Withholds every [TextPlugin] from [child] while [suspended] is true.
-///
-/// This is for text that is still mounted but cannot be seen, such as a route
-/// that is covered by an opaque route. Unlike [TextPluginScope.none], a
-/// [TextPluginScope] inside [child] does not install its plugins either, so
-/// the text is left out no matter where the scope is.
-///
-/// The widget builds the same subtree in both states. Toggling [suspended]
-/// keeps the state of [child]; the plugins get [TextPlugin.didRemoveText] when
-/// it becomes true and [TextPlugin.didAddText] when it becomes false.
-///
-/// Plugins passed directly to [RichText.textPlugins] or
-/// [EditableText.textPlugins] are not affected.
-///
-/// The [Overlay] uses this for an [OverlayEntry] below an opaque entry.
-@internal
-class TextPluginSuspension extends StatelessWidget {
-  /// Creates a widget that withholds text plugins from [child] while
-  /// [suspended] is true.
-  const TextPluginSuspension({super.key, required this.suspended, required this.child});
-
-  /// Whether the text in [child] is withheld from plugins.
-  final bool suspended;
-
-  /// The widget below this widget in the tree.
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final _InheritedTextPluginScope? ancestorScope = context
-        .dependOnInheritedWidgetOfExactType<_InheritedTextPluginScope>();
-    final bool effectiveSuspended = suspended || (ancestorScope?.suspended ?? false);
-    if (effectiveSuspended || ancestorScope == null) {
-      return _InheritedTextPluginScope(
-        pluginMap: const <Type, TextPlugin>{},
-        plugins: const <TextPlugin>[],
-        suspended: effectiveSuspended,
-        decorationLayer: ancestorScope?.decorationLayer,
-        child: child,
-      );
-    }
     return _InheritedTextPluginScope(
-      pluginMap: ancestorScope.pluginMap,
-      plugins: ancestorScope.plugins,
-      decorationLayer: ancestorScope.decorationLayer,
-      decorationVersion: ancestorScope.decorationVersion,
-      child: child,
+      pluginMap: Map<Type, TextPlugin>.unmodifiable(pluginMap),
+      plugins: List<TextPlugin>.unmodifiable(orderedPlugins),
+      decorationLayer: widget.decorationLayer ?? ancestorScope?.decorationLayer,
+      decorationVersion: (ancestorScope?.decorationVersion ?? 0) + _decorationVersion,
+      child: widget.child,
     );
-  }
-
-  @override
-  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
-    super.debugFillProperties(properties);
-    properties.add(FlagProperty('suspended', value: suspended, ifTrue: 'suspended'));
   }
 }
 
@@ -381,7 +293,6 @@ class _InheritedTextPluginScope extends InheritedWidget {
   const _InheritedTextPluginScope({
     required this.pluginMap,
     required this.plugins,
-    this.suspended = false,
     this.decorationLayer,
     this.decorationVersion = 0,
     required super.child,
@@ -393,14 +304,9 @@ class _InheritedTextPluginScope extends InheritedWidget {
   final Map<Type, TextPlugin> pluginMap;
   final List<TextPlugin> plugins;
 
-  /// Whether an ancestor [TextPluginSuspension] withholds plugins. A
-  /// [TextPluginScope] below does not install plugins while this is true.
-  final bool suspended;
-
   @override
   bool updateShouldNotify(_InheritedTextPluginScope oldWidget) {
-    return suspended != oldWidget.suspended ||
-        decorationLayer != oldWidget.decorationLayer ||
+    return decorationLayer != oldWidget.decorationLayer ||
         decorationVersion != oldWidget.decorationVersion ||
         !listEquals(plugins, oldWidget.plugins);
   }

@@ -829,7 +829,7 @@ class RenderParagraph extends RenderBox
       return;
     }
     _selectionColor = value;
-    notifyTextDelegateListeners();
+    markSelectionDecorationsDirty();
     if (_lastSelectableFragments?.any(
           (_SelectableFragment fragment) => fragment.value.hasSelection,
         ) ??
@@ -1752,7 +1752,7 @@ class _SelectableFragment
   }
 
   void _didChangeSelection() {
-    paragraph.notifyTextDelegateListeners();
+    paragraph.markSelectionDecorationsDirty();
     paragraph.markNeedsPaint();
     _updateSelectionGeometry();
   }

@@ -129,6 +129,11 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
   final FocusNode _searchFocusNode = FocusNode();
 
   bool _enableSearchPlugin = false;
+
+  // Whether the lazy lists of the article build their offscreen items, so that
+  // the search finds text that is far off screen. The app decides this, not
+  // the search plugin: see _buildScopedArticleContent.
+  bool _eagerLoadOffscreenText = false;
   bool _isFloatingSearchBar = true;
   Offset _floatingSearchOffset = const Offset(20, 12);
   bool _enableStockPlugin = true;
@@ -257,12 +262,12 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
   ];
 
   void _activateFindInPage() {
-    if (!_enableSearchPlugin) {
+    if (!_enableSearchPlugin || !_eagerLoadOffscreenText) {
       setState(() {
         _enableSearchPlugin = true;
+        _eagerLoadOffscreenText = true;
       });
     }
-    _searchPlugin.eagerLoadOffscreenText = true;
     _searchFocusNode.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -272,6 +277,12 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
           extentOffset: _searchController.text.length,
         );
       }
+    });
+  }
+
+  void _setEagerLoadOffscreenText(bool value) {
+    setState(() {
+      _eagerLoadOffscreenText = value;
     });
   }
 
@@ -630,6 +641,8 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
       controller: _searchController,
       focusNode: _searchFocusNode,
       onClose: _closeFindInPage,
+      eagerLoadOffscreenText: _eagerLoadOffscreenText,
+      onEagerLoadOffscreenTextChanged: _setEagerLoadOffscreenText,
       hintText:
           'Find in page (Ctrl+F / Cmd+F, e.g. Flutter, GOOG, Archive #20)...',
       options: <Widget>[_buildSearchPositionOptions()],
@@ -645,6 +658,8 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
         controller: _searchController,
         focusNode: _searchFocusNode,
         onClose: _closeFindInPage,
+        eagerLoadOffscreenText: _eagerLoadOffscreenText,
+        onEagerLoadOffscreenTextChanged: _setEagerLoadOffscreenText,
         hintText: 'Find in page (Ctrl+F / Cmd+F)...',
         options: <Widget>[_buildSearchPositionOptions()],
         onDragUpdate: (Offset delta) {
@@ -662,250 +677,64 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
   Widget _buildScopedArticleContent() {
     return TextPluginScope.multiple(
       plugins: _activePlugins,
-      child: CustomScrollView(
-        key: const Key('article_scroll_view'),
-        slivers: <Widget>[
-          SliverPadding(
-            padding: const EdgeInsets.all(20),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Text(
-                    'Composable Text Plugins in Flutter',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Every paragraph below is rendered using standard Flutter Text and Text.rich '
-                    'widgets—no custom SearchableText or LinkText widgets required. Multiple '
-                    'TextPlugins inspect, highlight, and handle pointer events on the same Text '
-                    'widgets simultaneously.',
-                    style: TextStyle(fontSize: 16, height: 1.5),
-                  ),
-                  const SizedBox(height: 20),
-                  Card(
-                    key: const Key('static_text_card'),
-                    elevation: 0,
-                    color: Theme.of(context).colorScheme.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Icon(
-                                Icons.article_outlined,
-                                size: 20,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  '1. Static Text & RichText (Market & Ecosystem Report)',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Flutter continues to power multi-platform applications built at '
-                            'GOOG and across the industry. Developers building for AAPL iOS/macOS, '
-                            'MSFT Windows, and web browsers can learn more at https://flutter.dev '
-                            'and https://dart.dev.',
-                            key: Key('market_report_text'),
-                            style: TextStyle(fontSize: 15, height: 1.55),
-                          ),
-                          const SizedBox(height: 10),
-                          const Text.rich(
-                            TextSpan(
-                              text: 'In hardware and cloud news, ',
-                              style: TextStyle(fontSize: 15, height: 1.55),
-                              children: <InlineSpan>[
-                                TextSpan(
-                                  text: 'NVDA and AMZN',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                                TextSpan(
-                                  text:
-                                      ' expanded AI infrastructure while TSLA updated its '
-                                      'in-vehicle software. Agricultural tech updates are also '
-                                      'available at http://www.goderfarmers.com for reference.',
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  _buildMovingTextCardSection(),
-                  const SizedBox(height: 20),
-                  _buildChangingTextCardSection(),
-                  const SizedBox(height: 20),
-                  Card(
-                    key: const Key('text_field_card'),
-                    elevation: 0,
-                    color: Theme.of(context).colorScheme.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Icon(
-                                Icons.edit_note,
-                                size: 20,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  '4. Text Field (Live Interactive EditableText)',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Try typing GOOG, AAPL, https://flutter.dev, or search queries directly in '
-                            'the TextField below. Active TextPlugins highlight and lint '
-                            'editable text live as you type!',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.black87,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: TextField(
-                                  key: const Key('custom_note_input'),
-                                  controller: _customNoteController,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Type text with GOOG, AAPL, or https://example.com live...',
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  ),
-                                  onSubmitted: (_) => _addCustomNote(),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              TextPluginScope.none(
-                                child: FilledButton.icon(
-                                  key: const Key('add_note_button'),
-                                  onPressed: _addCustomNote,
-                                  icon: const Icon(Icons.add),
-                                  label: const Text('Add Text'),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          for (var i = 0; i < _customNotes.length; i++)
-                            Card(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              child: ListTile(
-                                title: Text(
-                                  _customNotes[i],
-                                  key: Key('custom_note_text_$i'),
-                                ),
-                                trailing: TextPluginScope.none(
-                                  child: IconButton(
-                                    icon: const Icon(Icons.delete_outline),
-                                    tooltip: 'Remove paragraph',
-                                    onPressed: () {
-                                      setState(() {
-                                        _customNotes.removeAt(i);
-                                      });
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  TextPluginScope.none(
-                    child: Card(
-                      key: const Key('opt_out_card'),
-                      elevation: 0,
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.block,
-                                  size: 20,
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                                const SizedBox(width: 8),
-                                const Expanded(
-                                  child: Text(
-                                    '5. Opt-Out Zone (TextPluginScope.none)',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'This Text widget is wrapped in TextPluginScope.none, so mentions of '
-                              'GOOG, AAPL, Flutter, and https://flutter.dev inside this box are '
-                              'intentionally ignored by ancestor plugins.',
-                              style: TextStyle(fontSize: 15, height: 1.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  _buildSelectionAreaSection(),
-                  const SizedBox(height: 20),
-                  _buildStackedPagesSection(),
-                  const SizedBox(height: 20),
-                  _buildScrolledTextFieldSection(),
-                  const SizedBox(height: 20),
-                  TextPluginScope.none(
-                    child: Card(
-                      key: const Key('lazy_list_header_card'),
-                      elevation: 0,
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
+      // A text plugin cannot ask a lazy list to build its offscreen items.
+      // The app does, while it wants the search to find them. It also picks
+      // how far: this page is short and finite, so a large extent is safe
+      // here. There is no default.
+      child: OffscreenContentRenderingStrategy(
+        policy: _eagerLoadOffscreenText
+            ? const OffscreenRenderingPolicy.eager(
+                cacheExtent: ScrollCacheExtent.pixels(100000),
+              )
+            : const OffscreenRenderingPolicy.lazy(),
+        child: _buildArticleScrollView(),
+      ),
+    );
+  }
+
+  Widget _buildArticleScrollView() {
+    return CustomScrollView(
+      key: const Key('article_scroll_view'),
+      slivers: <Widget>[
+        SliverPadding(
+          padding: const EdgeInsets.all(20),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text(
+                  'Composable Text Plugins in Flutter',
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Every paragraph below is rendered using standard Flutter Text and Text.rich '
+                  'widgets—no custom SearchableText or LinkText widgets required. Multiple '
+                  'TextPlugins inspect, highlight, and handle pointer events on the same Text '
+                  'widgets simultaneously.',
+                  style: TextStyle(fontSize: 16, height: 1.5),
+                ),
+                const SizedBox(height: 20),
+                Card(
+                  key: const Key('static_text_card'),
+                  elevation: 0,
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
                           children: <Widget>[
                             Icon(
-                              Icons.view_list_outlined,
+                              Icons.article_outlined,
                               size: 20,
                               color: Theme.of(context).colorScheme.primary,
                             ),
                             const SizedBox(width: 8),
                             const Expanded(
                               child: Text(
-                                '7. Offscreen SliverList (Lazy Loading & Scroll-to-Match)',
+                                '1. Static Text & RichText (Market & Ecosystem Report)',
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -914,41 +743,239 @@ class _TextPluginsHomePageState extends State<TextPluginsHomePage>
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Flutter continues to power multi-platform applications built at '
+                          'GOOG and across the industry. Developers building for AAPL iOS/macOS, '
+                          'MSFT Windows, and web browsers can learn more at https://flutter.dev '
+                          'and https://dart.dev.',
+                          key: Key('market_report_text'),
+                          style: TextStyle(fontSize: 15, height: 1.55),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text.rich(
+                          TextSpan(
+                            text: 'In hardware and cloud news, ',
+                            style: TextStyle(fontSize: 15, height: 1.55),
+                            children: <InlineSpan>[
+                              TextSpan(
+                                text: 'NVDA and AMZN',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              TextSpan(
+                                text:
+                                    ' expanded AI infrastructure while TSLA updated its '
+                                    'in-vehicle software. Agricultural tech updates are also '
+                                    'available at http://www.goderfarmers.com for reference.',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _buildMovingTextCardSection(),
+                const SizedBox(height: 20),
+                _buildChangingTextCardSection(),
+                const SizedBox(height: 20),
+                Card(
+                  key: const Key('text_field_card'),
+                  elevation: 0,
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.edit_note,
+                              size: 20,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                '4. Text Field (Live Interactive EditableText)',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Try typing GOOG, AAPL, https://flutter.dev, or search queries directly in '
+                          'the TextField below. Active TextPlugins highlight and lint '
+                          'editable text live as you type!',
+                          style: TextStyle(fontSize: 14, color: Colors.black87),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: TextField(
+                                key: const Key('custom_note_input'),
+                                controller: _customNoteController,
+                                decoration: const InputDecoration(
+                                  hintText: 'Type text with GOOG, AAPL, or https://example.com live...',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                onSubmitted: (_) => _addCustomNote(),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            TextPluginScope.none(
+                              child: FilledButton.icon(
+                                key: const Key('add_note_button'),
+                                onPressed: _addCustomNote,
+                                icon: const Icon(Icons.add),
+                                label: const Text('Add Text'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        for (var i = 0; i < _customNotes.length; i++)
+                          Card(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            child: ListTile(
+                              title: Text(
+                                _customNotes[i],
+                                key: Key('custom_note_text_$i'),
+                              ),
+                              trailing: TextPluginScope.none(
+                                child: IconButton(
+                                  icon: const Icon(Icons.delete_outline),
+                                  tooltip: 'Remove paragraph',
+                                  onPressed: () {
+                                    setState(() {
+                                      _customNotes.removeAt(i);
+                                    });
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                TextPluginScope.none(
+                  child: Card(
+                    key: const Key('opt_out_card'),
+                    elevation: 0,
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.block,
+                                size: 20,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  '5. Opt-Out Zone (TextPluginScope.none)',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'This Text widget is wrapped in TextPluginScope.none, so mentions of '
+                            'GOOG, AAPL, Flutter, and https://flutter.dev inside this box are '
+                            'intentionally ignored by ancestor plugins.',
+                            style: TextStyle(fontSize: 15, height: 1.5),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 600),
-                ],
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            sliver: SliverList.builder(
-              itemCount: 20,
-              itemBuilder: (BuildContext context, int index) {
-                final int itemNumber = index + 1;
-                final isDeepTarget = itemNumber == 20;
-                return Card(
-                  key: Key('lazy_archive_card_$itemNumber'),
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      isDeepTarget
-                          ? 'Lazy Archive #$itemNumber — Deep Offscreen Target: Quantum Impeller '
-                                'Pipeline for GOOG and AAPL at https://dart.dev/overview'
-                          : 'Lazy Archive #$itemNumber — Historical research dispatch covering '
-                                'cloud infrastructure for MSFT and NVDA.',
-                      key: Key('lazy_archive_text_$itemNumber'),
+                ),
+                const SizedBox(height: 20),
+                _buildSelectionAreaSection(),
+                const SizedBox(height: 20),
+                _buildStackedPagesSection(),
+                const SizedBox(height: 20),
+                _buildScrolledTextFieldSection(),
+                const SizedBox(height: 20),
+                TextPluginScope.none(
+                  child: Card(
+                    key: const Key('lazy_list_header_card'),
+                    elevation: 0,
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.view_list_outlined,
+                            size: 20,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              '7. Offscreen SliverList (Lazy Loading & Scroll-to-Match)',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                );
-              },
+                ),
+                const SizedBox(height: 600),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          sliver: SliverList.builder(
+            itemCount: 20,
+            itemBuilder: (BuildContext context, int index) {
+              final int itemNumber = index + 1;
+              final isDeepTarget = itemNumber == 20;
+              return Card(
+                key: Key('lazy_archive_card_$itemNumber'),
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    isDeepTarget
+                        ? 'Lazy Archive #$itemNumber — Deep Offscreen Target: Quantum Impeller '
+                              'Pipeline for GOOG and AAPL at https://dart.dev/overview'
+                        : 'Lazy Archive #$itemNumber — Historical research dispatch covering '
+                              'cloud infrastructure for MSFT and NVDA.',
+                    key: Key('lazy_archive_text_$itemNumber'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

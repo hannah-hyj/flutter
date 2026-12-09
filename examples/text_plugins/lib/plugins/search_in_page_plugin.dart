@@ -49,7 +49,6 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     this.matchHighlightColor = const Color(0x66FFEB3B),
     this.activeMatchBackgroundColor = const Color(0x99FF9800),
     this.activeMatchBorderColor = const Color(0xFFE65100),
-    this._eagerLoadOffscreenText = false,
     this.notifyToRedecorate = false,
     this.decorationsPerFrame,
   });
@@ -113,26 +112,10 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
 
   String _query = '';
   bool _caseSensitive = false;
-  bool _eagerLoadOffscreenText;
   SearchMatch? _activeMatch;
   bool _hasExplicitActiveMatch = false;
   bool _reconcileScheduled = false;
   bool _disposed = false;
-
-  @override
-  bool get needsOffscreenContent => _eagerLoadOffscreenText;
-
-  /// Whether enclosing scrollable viewports should eagerly render offscreen
-  /// sliver items so all text in the scroll view can be searched and scrolled
-  /// to.
-  bool get eagerLoadOffscreenText => _eagerLoadOffscreenText;
-  set eagerLoadOffscreenText(bool value) {
-    if (_eagerLoadOffscreenText == value) {
-      return;
-    }
-    _eagerLoadOffscreenText = value;
-    _notify();
-  }
 
   @override
   void dispose() {

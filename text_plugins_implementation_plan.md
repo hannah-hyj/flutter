@@ -11,6 +11,14 @@
 
 ---
 
+> **Out of date in places since the RFC review of 2026-12-09.** [Section 3.12 of the RFC](https://github.com/flutter/rfc/pull/35) has the current list of PRs. What changed:
+>
+> - PR 8 has no `TextPluginSuspension`. `Overlay` marks a covered entry as not visible with `VisibilityScope`, and a text that is not visible (`Visibility.of`) is given no plugins.
+> - A new PR 10, a P1 bug fix: `RenderObject.visitChildrenInReadingOrder`, for kept-alive items of a lazy list and for reversed lists. `ensureVisible` is PR 11 and `SearchInPagePlugin` is PR 12.
+> - The old PR 13 is gone: `TextPlugin` has no `needsOffscreenContent`. The app wraps its content in `OffscreenContentRenderingStrategy`. The offscreen PR is now PR 13, and `OffscreenRenderingPolicy.eager` has no default extent.
+> - `TextDelegate` is not a `ChangeNotifier`, and it has no `isEditable` in stage 1.
+> - `markNeedsAttributes()` inside `buildAttributes` fails an assertion.
+
 ## Table of contents
 
 - [0. Summary](#0-summary)
