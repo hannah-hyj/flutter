@@ -36,7 +36,6 @@ class _RenderTestText extends RenderBox with TextDelegateHostMixin {
   @override
   InlineSpan get textSpan => _span;
 
-  @override
   TextDirection get textDirection => _textDirection;
 
   @override
@@ -501,10 +500,7 @@ void main() {
     // The inline widget is one character, and the semantics label is not
     // used.
     expect(delegate.text, 'Buy \uFFFC GOOG today');
-    expect(delegate.placeholderRanges, const <TextRange>[TextRange(start: 4, end: 5)]);
     expect(delegate.textSpan, same(span));
-    expect(delegate.textDirection, TextDirection.rtl);
-    expect(delegate.plugin, same(plugin));
     // The delegate keeps the text of the app, also after attributes are applied.
     expect(_renderObject(tester).laidOut, isNot(same(span)));
     expect(delegate.textSpan, same(span));

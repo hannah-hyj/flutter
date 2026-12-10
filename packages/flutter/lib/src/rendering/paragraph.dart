@@ -632,7 +632,6 @@ class RenderParagraph extends RenderBox
   /// and the Hebrew phrase to its right, while in a [TextDirection.rtl]
   /// context, the English phrase will be on the right and the Hebrew phrase on
   /// its left.
-  @override
   TextDirection get textDirection => _textPainter.textDirection!;
 
   set textDirection(TextDirection value) {

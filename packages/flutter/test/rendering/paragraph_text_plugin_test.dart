@@ -107,7 +107,6 @@ void main() {
     expect(paragraph.text, same(span));
     expect(paragraph.textSpan, same(span));
     expect(plugin.delegate!.textSpan, same(span));
-    expect(plugin.delegate!.textDirection, TextDirection.ltr);
   });
 
   test('RenderParagraph without plugins, and with a plugin that applies no attributes', () {
@@ -313,7 +312,6 @@ void main() {
     (child.parentData! as TextParentData).span = widgetSpan;
     layout(paragraph, constraints: const BoxConstraints(maxWidth: 300));
     expect(plugin.delegate!.text, 'Buy \uFFFC GOOG');
-    expect(plugin.delegate!.placeholderRanges, const <TextRange>[TextRange(start: 4, end: 5)]);
     expect(_highlighted(paragraph), <String>['y ', ' G']);
     expect(child.size, const Size(10, 10));
     // The child is where the placeholder is: after four characters of 10 px.

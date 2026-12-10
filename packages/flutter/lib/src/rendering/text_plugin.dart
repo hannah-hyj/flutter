@@ -118,12 +118,12 @@ abstract class TextPlugin {
 /// A delegate is good from [TextPlugin.didAddText] to
 /// [TextPlugin.didRemoveText].
 class TextDelegate {
-  TextDelegate._(this._host, this.plugin);
+  TextDelegate._(this._host, this._plugin);
 
   final TextDelegateHostMixin _host;
 
-  /// The plugin that this delegate belongs to.
-  final TextPlugin plugin;
+  // The plugin that this delegate belongs to.
+  final TextPlugin _plugin;
 
   bool _isDisposed = false;
 
@@ -131,7 +131,8 @@ class TextDelegate {
   ///
   /// This is `toPlainText(includeSemanticsLabels: false)` of [textSpan]. An
   /// inline object that is not text, such as a widget in the line, is one
-  /// `U+FFFC` character. A [TextSpan.semanticsLabel] is not used.
+  /// `U+FFFC` character ([PlaceholderSpan.placeholderCodeUnit]). A
+  /// [TextSpan.semanticsLabel] is not used.
   ///
   /// Offsets into this string are UTF-16 offsets, and they are the offsets
   /// that a [TextAttribute.range] is in.
@@ -141,29 +142,6 @@ class TextDelegate {
   ///
   /// The attributes of plugins are not in it.
   InlineSpan get textSpan => _host.textSpan;
-
-  /// The ranges of [text] that are inline objects and not text.
-  List<TextRange> get placeholderRanges {
-    final String plainText = text;
-    final ranges = <TextRange>[];
-    var index = 0;
-    while (index < plainText.length) {
-      if (plainText.codeUnitAt(index) == PlaceholderSpan.placeholderCodeUnit) {
-        final start = index;
-        while (index < plainText.length &&
-            plainText.codeUnitAt(index) == PlaceholderSpan.placeholderCodeUnit) {
-          index += 1;
-        }
-        ranges.add(TextRange(start: start, end: index));
-      } else {
-        index += 1;
-      }
-    }
-    return ranges;
-  }
-
-  /// The directionality of the text.
-  TextDirection get textDirection => _host.textDirection;
 
   /// Asks for [TextPlugin.buildAttributes] to be called for this text again.
   ///
@@ -219,7 +197,7 @@ bool _debugBuildingAttributes = false;
 
 /// A mixin for a text render object that takes [TextPlugin]s.
 ///
-/// The render object says what its text is ([textSpan], [textDirection]), and
+/// The render object says what its text is ([textSpan]), and
 /// takes the attributed text in [applyAttributedTextSpan], which it lays out
 /// and paints in place of [textSpan]. It calls [updateTextDelegates] when its
 /// [textSpan] changed.
@@ -236,9 +214,6 @@ mixin TextDelegateHostMixin on RenderBox {
   ///
   /// The attributes of plugins are not in it.
   InlineSpan get textSpan;
-
-  /// The directionality of the text.
-  TextDirection get textDirection;
 
   /// Takes the text that this render object lays out and paints: [textSpan]
   /// with the attributes of the plugins.
@@ -356,9 +331,9 @@ mixin TextDelegateHostMixin on RenderBox {
     }
     for (final TextDelegate delegate in newDelegates.values.toList(growable: false)) {
       if (added.contains(delegate)) {
-        delegate.plugin.didAddText(delegate);
+        delegate._plugin.didAddText(delegate);
       } else if (textChanged) {
-        delegate.plugin.didUpdateText(delegate);
+        delegate._plugin.didUpdateText(delegate);
       }
     }
   }
@@ -374,7 +349,7 @@ mixin TextDelegateHostMixin on RenderBox {
     _attributedFrom = null;
     _attributes = null;
     for (final delegate in delegates) {
-      delegate.plugin.didRemoveText(delegate);
+      delegate._plugin.didRemoveText(delegate);
       delegate._dispose();
     }
   }
@@ -399,7 +374,7 @@ mixin TextDelegateHostMixin on RenderBox {
     try {
       attributes = <TextAttribute>[
         for (final TextDelegate delegate in _delegates.values)
-          ...delegate.plugin.buildAttributes(delegate),
+          ...delegate._plugin.buildAttributes(delegate),
       ];
     } finally {
       assert(() {
