@@ -417,7 +417,9 @@ void main() {
     await tester.pumpWidget(
       _app(_TestText(const TextSpan(text: 'hello world'), plugins: <TextPlugin>[second, first])),
     );
-    expect(_highlighted(renderObject.laidOut), <String>['hel', 'lo wo', 'rld']);
+    // The whole text has the background of the plugin that is last now. Text
+    // with an equal style is one piece.
+    expect(_highlighted(renderObject.laidOut), <String>['hello world']);
     expect(_highlighted(renderObject.laidOut, _red), isEmpty);
     // A change of the order adds and removes nobody.
     expect(first.log.where((String entry) => !entry.startsWith('build:')), <String>[
