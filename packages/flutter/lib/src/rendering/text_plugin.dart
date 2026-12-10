@@ -286,12 +286,12 @@ abstract class TextPlugin {
 ///
 /// The delegate does not expose the layout of the text.
 class TextDelegate {
-  TextDelegate._(this._set, this.plugin);
+  TextDelegate._(this._set, this._plugin);
 
   final TextDelegateSet _set;
 
-  /// The [TextPlugin] that owns this delegate.
-  final TextPlugin plugin;
+  // The [TextPlugin] that owns this delegate.
+  final TextPlugin _plugin;
 
   bool _isDisposed = false;
 
@@ -308,27 +308,6 @@ class TextDelegate {
   /// The [InlineSpan] tree of the text widget, before any plugin decorated
   /// it.
   InlineSpan get textSpan => _set.span;
-
-  /// Returns the character ranges occupied by [PlaceholderSpan]s (such as
-  /// [WidgetSpan]s) within [text].
-  List<TextRange> get placeholderRanges {
-    final String plainText = text;
-    final ranges = <TextRange>[];
-    var index = 0;
-    while (index < plainText.length) {
-      if (plainText.codeUnitAt(index) == PlaceholderSpan.placeholderCodeUnit) {
-        final start = index;
-        while (index < plainText.length &&
-            plainText.codeUnitAt(index) == PlaceholderSpan.placeholderCodeUnit) {
-          index += 1;
-        }
-        ranges.add(TextRange(start: start, end: index));
-      } else {
-        index += 1;
-      }
-    }
-    return ranges;
-  }
 
   /// The active text selections in the text widget, in offsets of [text].
   ///
@@ -354,9 +333,6 @@ class TextDelegate {
 
   /// The color used to paint selection highlights on the text widget.
   Color? get selectionColor => _host?.selectionColor;
-
-  /// The directionality of the text.
-  ui.TextDirection get textDirection => _set.textDirection;
 
   /// Whether the text can be edited.
   ///
@@ -581,7 +557,7 @@ class TextDelegateSet {
     if (same) {
       if (textChanged) {
         for (final TextDelegate delegate in oldDelegates.values.toList(growable: false)) {
-          delegate.plugin.didUpdateText(delegate);
+          delegate._plugin.didUpdateText(delegate);
         }
       }
       return;
@@ -611,9 +587,9 @@ class TextDelegateSet {
     }
     for (final TextDelegate delegate in newDelegates.values.toList(growable: false)) {
       if (added.contains(delegate)) {
-        delegate.plugin.didAddText(delegate);
+        delegate._plugin.didAddText(delegate);
       } else if (textChanged) {
-        delegate.plugin.didUpdateText(delegate);
+        delegate._plugin.didUpdateText(delegate);
       }
     }
   }
@@ -649,7 +625,7 @@ class TextDelegateSet {
         return true;
       }());
       try {
-        own = delegate.plugin.buildDecorations(delegate);
+        own = delegate._plugin.buildDecorations(delegate);
       } finally {
         assert(() {
           _debugBuildingDecorations = false;
@@ -767,7 +743,7 @@ class TextDelegateSet {
     final List<TextDelegate> delegates = _delegates.values.toList(growable: false);
     _delegates = <TextPlugin, TextDelegate>{};
     for (final delegate in delegates) {
-      delegate.plugin.didRemoveText(delegate);
+      delegate._plugin.didRemoveText(delegate);
       delegate._dispose();
     }
     _host = null;
@@ -980,7 +956,7 @@ mixin TextDelegateHostMixin on RenderBox {
       return false;
     }
     for (final TextDelegate delegate in set.delegates) {
-      if (delegate.plugin.handlesSelectionHighlight) {
+      if (delegate._plugin.handlesSelectionHighlight) {
         return true;
       }
     }

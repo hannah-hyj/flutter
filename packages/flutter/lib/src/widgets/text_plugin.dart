@@ -152,12 +152,6 @@ class TextPluginScope extends StatefulWidget {
     return scope.plugins;
   }
 
-  /// Returns the list of active [TextPlugin]s enclosing the given [context],
-  /// in installation order (outermost scope first), or an empty list if no [TextPluginScope] is present.
-  static List<TextPlugin> of(BuildContext context) {
-    return maybeOf(context) ?? const <TextPlugin>[];
-  }
-
   @override
   State<TextPluginScope> createState() => _TextPluginScopeState();
 

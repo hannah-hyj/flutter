@@ -206,7 +206,8 @@ void main() {
       // The text inside the inline widget is a text of its own.
       expect(plugin.texts, <String>[outer, 'inner GOOG']);
       final TextDelegate delegate = plugin.delegateOf(outer);
-      expect(delegate.placeholderRanges, const <TextRange>[TextRange(start: 4, end: 5)]);
+      // The inline widget is one U+FFFC character of the text.
+      expect(delegate.text.indexOf('\uFFFC'), 4);
       // The span with the label is split like any other: only the match is
       // highlighted, not the space before it.
       expect(_highlightedIn(tester, outer), <String>['GOOG']);
