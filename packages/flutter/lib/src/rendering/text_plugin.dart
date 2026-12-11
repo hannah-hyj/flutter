@@ -163,8 +163,6 @@ class TextDelegate {
   // The plugin that this delegate belongs to.
   final TextPlugin _plugin;
 
-  bool _isDisposed = false;
-
   /// The plain text of the text, as the app wrote it.
   ///
   /// This is `toPlainText(includeSemanticsLabels: false)` of the [InlineSpan]
@@ -190,7 +188,7 @@ class TextDelegate {
   /// [TextPlugin.didUpdateText]. The attributes are asked for right after
   /// those.
   ///
-  /// After [TextPlugin.didRemoveText] this does nothing.
+  /// After [TextPlugin.didRemoveText] this has no effect.
   ///
   /// This must not be called from [TextPlugin.buildAttributes], which must
   /// not change state.
@@ -215,9 +213,7 @@ class TextDelegate {
       }
       return true;
     }());
-    if (!_isDisposed) {
-      _host._scheduleAttributes();
-    }
+    _host._scheduleAttributes();
   }
 
   /// Scrolls the enclosing viewports so that [range] of [text] is visible.
@@ -234,22 +230,18 @@ class TextDelegate {
   ///
   /// Call this from an event handler, such as the handler of a "next match"
   /// button, and not from [TextPlugin.didAddText], [TextPlugin.didUpdateText]
-  /// or [TextPlugin.buildAttributes]: the text has to have a layout. After
-  /// [TextPlugin.didRemoveText], and for a text that has no layout yet, this
-  /// does nothing.
+  /// or [TextPlugin.buildAttributes]: the text has to have a layout. For a
+  /// text that is not in the tree any more or has no layout yet, this does
+  /// nothing.
   void ensureVisible(
     TextRange range, {
     Duration duration = Duration.zero,
     Curve curve = Curves.ease,
   }) {
-    if (_isDisposed || !_host.attached || !_host.hasSize) {
+    if (!_host.attached || !_host.hasSize) {
       return;
     }
     _host.showOnScreen(rect: _host._rectForRange(range), duration: duration, curve: curve);
-  }
-
-  void _dispose() {
-    _isDisposed = true;
   }
 }
 
@@ -406,7 +398,6 @@ mixin TextDelegateHostMixin on RenderBox {
     for (final MapEntry<TextPlugin, TextDelegate> entry in oldDelegates.entries) {
       if (!newDelegates.containsKey(entry.key)) {
         entry.key.didRemoveText(entry.value);
-        entry.value._dispose();
       }
     }
     for (final TextDelegate delegate in newDelegates.values.toList(growable: false)) {
@@ -430,7 +421,6 @@ mixin TextDelegateHostMixin on RenderBox {
     _attributes = null;
     for (final delegate in delegates) {
       delegate._plugin.didRemoveText(delegate);
-      delegate._dispose();
     }
   }
 
