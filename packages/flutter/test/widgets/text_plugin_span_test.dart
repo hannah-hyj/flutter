@@ -550,18 +550,20 @@ void main() {
         expect(plugin.delegates, isEmpty);
       });
 
-      testWidgets('H10: TextPluginScope.none and exclude', (WidgetTester tester) async {
+      testWidgets('H10: TextPluginScope.none, and a scope inside it', (WidgetTester tester) async {
         final plugin = _WordPlugin('a');
         final other = _OtherWordPlugin('a', color: _orange);
         await tester.pumpWidget(
           _app(
             TextPluginScope.multiple(
               plugins: <TextPlugin>[plugin, other],
-              child: const Column(
+              child: Column(
                 children: <Widget>[
-                  Text('a both'),
-                  TextPluginScope.none(child: Text('a none')),
-                  TextPluginScope.exclude(types: <Type>{_OtherWordPlugin}, child: Text('a first')),
+                  const Text('a both'),
+                  const TextPluginScope.none(child: Text('a none')),
+                  TextPluginScope.none(
+                    child: TextPluginScope(plugin: plugin, child: const Text('a first')),
+                  ),
                 ],
               ),
             ),

@@ -305,10 +305,6 @@ class TextDelegate {
   /// not used.
   String get text => _set.plainText;
 
-  /// The [InlineSpan] tree of the text widget, before any plugin decorated
-  /// it.
-  InlineSpan get textSpan => _set.span;
-
   /// The active text selections in the text widget, in offsets of [text].
   ///
   /// This is empty for a text field ([RenderEditable]), which paints its own

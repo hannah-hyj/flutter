@@ -311,7 +311,8 @@ void main() {
           );
       final RenderParagraph top = paragraphOf('Top Flutter item');
       final InlineSpan initialTopSpan = top.debugDecoratedText;
-      expect(initialTopSpan, isNot(same(topDelegate.textSpan)));
+      // What is laid out is not the span that the app wrote.
+      expect(initialTopSpan, isNot(same(top.text)));
 
       // 1. Updating a paragraph with 0 -> 0 matches builds one new span (the
       // text changed) and does not notify listeners.
