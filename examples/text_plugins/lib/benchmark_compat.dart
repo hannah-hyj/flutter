@@ -175,12 +175,6 @@ final List<(String, VoidCallback)> selectionModes = <(String, VoidCallback)>[
   ),
 ];
 
-/// A search plugin that gives new decorations to at most [perFrame] texts in
-/// one frame.
-SearchInPagePlugin makeBatchedSearch(int perFrame) {
-  return SearchInPagePlugin(decorationsPerFrame: perFrame);
-}
-
 /// Where the time of one decoration change goes, for one text, outside of any
 /// widget or render object. Returns lines for the report.
 List<String> runBreakdown(String text) {

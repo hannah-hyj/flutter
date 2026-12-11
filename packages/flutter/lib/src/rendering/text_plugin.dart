@@ -5,7 +5,6 @@
 /// @docImport 'package:flutter/widgets.dart';
 library;
 
-import 'dart:async';
 import 'dart:ui' as ui show BoxHeightStyle, BoxWidthStyle, TextBox, TextDirection, TextPosition;
 
 import 'package:flutter/animation.dart';
@@ -100,8 +99,9 @@ abstract class TextPlugin {
   /// may be incomplete, so the document order of [delegate]
   /// ([compareDocumentOrder]) is not reliable here.
   ///
-  /// A plugin must not notify listeners synchronously from this callback. Use
-  /// [deferToEndOfFrame].
+  /// A plugin must not notify listeners synchronously from this callback. A
+  /// plugin that has listeners notifies them after the frame, for example in
+  /// a callback of [SchedulerBinding.addPostFrameCallback].
   void didAddText(TextDelegate delegate) {}
 
   /// Called whenever the plain text of a text covered by this plugin changes.
@@ -122,24 +122,6 @@ abstract class TextPlugin {
   /// [TextDelegate.markNeedsDecoration] was called. It has to return equal
   /// decorations for equal state, and it must not change state.
   List<TextSpanDecoration> buildDecorations(TextDelegate delegate) => const <TextSpanDecoration>[];
-
-  /// Runs [callback] now if no frame is being produced, and otherwise at the
-  /// end of the current frame.
-  ///
-  /// The lifecycle callbacks run during build. A plugin that is a
-  /// [ChangeNotifier] cannot notify its listeners from them, because a
-  /// listener that calls `setState` would do so during build. It notifies
-  /// through this method instead.
-  static void deferToEndOfFrame(VoidCallback callback) {
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-      SchedulerBinding.instance.addPostFrameCallback(
-        (Duration timeStamp) => callback(),
-        debugLabel: 'TextPlugin.deferToEndOfFrame',
-      );
-    } else {
-      callback();
-    }
-  }
 
   /// Compares two [TextDelegate]s according to their logical document order
   /// in the render tree: the order of the children of each render object.
@@ -876,15 +858,6 @@ mixin TextDelegateHostMixin on RenderBox {
       }
     }
 
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.transientCallbacks) {
-      // An animation asks during the animation phase of a frame. A frame
-      // callback that is scheduled now would run in the next frame, and the
-      // decoration would be one frame behind the animation. Build and layout
-      // of this frame have not started, so the span is replaced in this
-      // frame, once the animation phase is over.
-      scheduleMicrotask(apply);
-      return;
-    }
     SchedulerBinding.instance.scheduleFrameCallback((Duration timeStamp) => apply());
   }
 

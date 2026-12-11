@@ -3,8 +3,9 @@
 // found in the LICENSE file.
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
+import 'defer_to_end_of_frame.dart';
 
 /// Represents a single search match within a [TextDelegate].
 @immutable
@@ -50,7 +51,6 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     this.activeMatchBackgroundColor = const Color(0x99FF9800),
     this.activeMatchBorderColor = const Color(0xFFE65100),
     this.notifyToRedecorate = false,
-    this.decorationsPerFrame,
   });
 
   /// Background highlight color for all matches.
@@ -73,32 +73,6 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
 
   @override
   bool get notifiesDecorationChanges => notifyToRedecorate;
-
-  /// Experiment only. If not null, at most this many texts get new
-  /// decorations in one frame. The others wait for the next frames, so a
-  /// query that changes hundreds of texts shows its highlights over several
-  /// short frames instead of in one long frame.
-  final int? decorationsPerFrame;
-
-  final Set<TextDelegate> _pending = <TextDelegate>{};
-  bool _pendingScheduled = false;
-
-  void _flushPending(Duration timeStamp) {
-    _pendingScheduled = false;
-    var count = 0;
-    while (_pending.isNotEmpty && count < decorationsPerFrame!) {
-      final TextDelegate delegate = _pending.first;
-      _pending.remove(delegate);
-      if (_delegates.contains(delegate)) {
-        delegate.markNeedsDecoration();
-        count += 1;
-      }
-    }
-    if (_pending.isNotEmpty && !_pendingScheduled) {
-      _pendingScheduled = true;
-      SchedulerBinding.instance.scheduleFrameCallback(_flushPending);
-    }
-  }
 
   final Set<TextDelegate> _delegates = <TextDelegate>{};
   final Map<TextDelegate, List<SearchMatch>> _matchesByDelegate =
@@ -127,7 +101,7 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     if (_disposed) {
       return;
     }
-    TextPlugin.deferToEndOfFrame(() {
+    deferToEndOfFrame(() {
       if (!_disposed) {
         notifyListeners();
       }
@@ -138,15 +112,7 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     if (notifyToRedecorate || !_delegates.contains(delegate)) {
       return;
     }
-    if (decorationsPerFrame == null) {
-      delegate.markNeedsDecoration();
-      return;
-    }
-    _pending.add(delegate);
-    if (!_pendingScheduled) {
-      _pendingScheduled = true;
-      SchedulerBinding.instance.scheduleFrameCallback(_flushPending);
-    }
+    delegate.markNeedsDecoration();
   }
 
   /// The current search query string.
@@ -295,7 +261,6 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
   @override
   void didRemoveText(TextDelegate delegate) {
     _delegates.remove(delegate);
-    _pending.remove(delegate);
     if (_delegates.isEmpty) {
       _hasExplicitActiveMatch = false;
     }
@@ -335,7 +300,7 @@ class SearchInPagePlugin extends TextPlugin with ChangeNotifier {
     }
     if (!_reconcileScheduled) {
       _reconcileScheduled = true;
-      TextPlugin.deferToEndOfFrame(() {
+      deferToEndOfFrame(() {
         _reconcileScheduled = false;
         if (_disposed) {
           return;

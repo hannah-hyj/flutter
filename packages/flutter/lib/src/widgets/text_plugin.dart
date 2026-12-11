@@ -60,6 +60,7 @@ class TextPluginScope extends StatefulWidget {
     this.decorationLayer,
     required this.child,
   }) : plugins = null,
+       types = null,
        _disabled = false;
 
   /// Creates a scope that installs multiple [plugins] for all [Text],
@@ -71,13 +72,23 @@ class TextPluginScope extends StatefulWidget {
     this.decorationLayer,
     required this.child,
   }) : plugin = null,
+       types = null,
        _disabled = false;
+
+  /// Creates a scope that excludes any ancestor [TextPlugin]s whose
+  /// [Object.runtimeType] is in [types] for [child].
+  const TextPluginScope.exclude({super.key, required Set<Type> this.types, required this.child})
+    : plugin = null,
+      plugins = null,
+      decorationLayer = null,
+      _disabled = false;
 
   /// Creates a scope that disables any ancestor [TextPluginScope]s for [child].
   const TextPluginScope.none({super.key, required this.child})
     : plugin = null,
       plugins = null,
       decorationLayer = null,
+      types = null,
       _disabled = true;
 
   /// The single [TextPlugin] installed by this scope, if created with
@@ -87,6 +98,10 @@ class TextPluginScope extends StatefulWidget {
   /// The list of [TextPlugin]s installed by this scope, if created with
   /// [TextPluginScope.multiple].
   final List<TextPlugin>? plugins;
+
+  /// The set of [TextPlugin] runtime types excluded by this scope, if created
+  /// with [TextPluginScope.exclude].
+  final Set<Type>? types;
 
   final bool _disabled;
 
@@ -149,6 +164,8 @@ class TextPluginScope extends StatefulWidget {
       properties.add(DiagnosticsProperty<TextPlugin>('plugin', plugin));
     } else if (plugins != null) {
       properties.add(IterableProperty<TextPlugin>('plugins', plugins));
+    } else if (types != null) {
+      properties.add(IterableProperty<Type>('excludedTypes', types));
     }
   }
 }
@@ -195,8 +212,8 @@ class _TextPluginScopeState extends State<TextPluginScope> {
             'plugin cannot rebuild at that point.',
           ),
           ErrorHint(
-            'Notify through TextPlugin.deferToEndOfFrame, which waits for the end of '
-            'the frame when one is being produced.',
+            'Notify after the frame, for example in a callback of '
+            'SchedulerBinding.addPostFrameCallback.',
           ),
         ]);
       }
@@ -238,7 +255,15 @@ class _TextPluginScopeState extends State<TextPluginScope> {
         child: widget.child,
       );
     }
-    final pluginMap = <Type, TextPlugin>{...?ancestorScope?.pluginMap};
+    final Set<Type>? excludedTypes = widget.types;
+    final pluginMap = <Type, TextPlugin>{};
+    if (ancestorScope != null) {
+      for (final MapEntry<Type, TextPlugin> entry in ancestorScope.pluginMap.entries) {
+        if (excludedTypes == null || !excludedTypes.contains(entry.key)) {
+          pluginMap[entry.key] = entry.value;
+        }
+      }
+    }
     for (final TextPlugin item in _ownPlugins) {
       // Removed first, so that a plugin that replaces one of the same type
       // from an outer scope is ordered where it is installed.

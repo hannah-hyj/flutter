@@ -924,67 +924,6 @@ Future<void> _runSelectionDrag(String label, VoidCallback setup) async {
   focusNode.dispose();
 }
 
-/// R2b. The common-word keystroke of the article, with a search plugin that
-/// spreads the new decorations over frames. Reports the longest frame and how
-/// many frames it takes until every highlight is there.
-Future<void> _runArticleBatched(int perFrame, Variant variant) async {
-  // Nullable on the painter branch, where there is no such plugin.
-  // ignore: unnecessary_nullable_for_final_variable_declarations
-  final SearchInPagePlugin? search = makeBatchedSearch(perFrame);
-  if (search == null) {
-    return;
-  }
-  await _mount(
-    _shell(
-      wrapScope(
-        plugins: <TextPlugin>[search],
-        variant: variant,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              for (var i = 0; i < 300; i++)
-                RepaintBoundary(child: Text(_longParagraph(i))),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-  search.query = 'fox';
-  _settle();
-  var longest = 0.0;
-  var frames = 0;
-  var total = 0.0;
-  const runs = 10;
-  for (var run = 0; run < runs; run++) {
-    search.query = run.isEven ? 'fo' : 'fox';
-    for (var i = 0; i < 100; i++) {
-      final int before = _binding.frameWatch.elapsedMicroseconds;
-      _pumpFrame();
-      final double frame =
-          (_binding.frameWatch.elapsedMicroseconds - before) / 1000.0;
-      frames += 1;
-      total += frame;
-      if (frame > longest) {
-        longest = frame;
-      }
-      if (!_binding.hasScheduledFrame) {
-        break;
-      }
-    }
-    await Future<void>.delayed(Duration.zero);
-  }
-  _report(
-    'R2b article, common word, at most $perFrame texts a frame, [${variant.label}]: '
-    'longest frame ${longest.toStringAsFixed(3)} ms, '
-    '${(frames / runs).toStringAsFixed(1)} frames and '
-    '${(total / runs).toStringAsFixed(3)} ms in total for a keystroke',
-  );
-  await _unmount();
-  search.dispose();
-}
-
 // ---------------------------------------------------------------------------
 // Loops for a CPU profiler. Each runs one case over and over for a fixed time
 // and prints a marker when it starts and ends, so that a profiler can be
@@ -1433,9 +1372,6 @@ Future<void> _runRealistic() async {
   await _runArticle(null);
   for (final variant in precise) {
     await _runArticle(variant);
-  }
-  for (final perFrame in <int>[25, 50]) {
-    await _runArticleBatched(perFrame, precise.last);
   }
   for (final words in <int>[10, 50, 200, 1000]) {
     for (final variant in precise) {

@@ -550,20 +550,18 @@ void main() {
         expect(plugin.delegates, isEmpty);
       });
 
-      testWidgets('H10: TextPluginScope.none, and a scope inside it', (WidgetTester tester) async {
+      testWidgets('H10: TextPluginScope.none and exclude', (WidgetTester tester) async {
         final plugin = _WordPlugin('a');
         final other = _OtherWordPlugin('a', color: _orange);
         await tester.pumpWidget(
           _app(
             TextPluginScope.multiple(
               plugins: <TextPlugin>[plugin, other],
-              child: Column(
+              child: const Column(
                 children: <Widget>[
-                  const Text('a both'),
-                  const TextPluginScope.none(child: Text('a none')),
-                  TextPluginScope.none(
-                    child: TextPluginScope(plugin: plugin, child: const Text('a first')),
-                  ),
+                  Text('a both'),
+                  TextPluginScope.none(child: Text('a none')),
+                  TextPluginScope.exclude(types: <Type>{_OtherWordPlugin}, child: Text('a first')),
                 ],
               ),
             ),
@@ -639,7 +637,7 @@ void main() {
         handle.dispose();
       });
 
-      testWidgets('H13: a plugin notifies from a build-time callback through deferToEndOfFrame', (
+      testWidgets('H13: a plugin notifies from a build-time callback after the frame', (
         WidgetTester tester,
       ) async {
         final plugin = _CountingPlugin();
@@ -680,7 +678,7 @@ void main() {
         await tester.pumpWidget(_app(TextPluginScope(plugin: plugin, child: const Text('one'))));
         final Object? exception = tester.takeException();
         expect(exception, isFlutterError);
-        expect(exception.toString(), contains('TextPlugin.deferToEndOfFrame'));
+        expect(exception.toString(), contains('SchedulerBinding.addPostFrameCallback'));
       });
 
       testWidgets('H14: document order is right after the frame, also for a list scrolled upward', (
@@ -943,7 +941,8 @@ class _CountingPlugin extends TextPlugin with ChangeNotifier {
   void didAddText(TextDelegate delegate) {
     count += 1;
     if (defer) {
-      TextPlugin.deferToEndOfFrame(notifyListeners);
+      // This callback runs while a frame is being produced.
+      SchedulerBinding.instance.addPostFrameCallback((Duration timeStamp) => notifyListeners());
     } else {
       notifyListeners();
     }

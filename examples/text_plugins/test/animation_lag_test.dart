@@ -122,11 +122,17 @@ void main() {
         debugPrint(
           'ANIM [$layer] ticker highlight: animation=$animated shown=$shown',
         );
-        // Every frame shows the value of its own animation tick. Before
-        // TextDelegate.markNeedsDecoration handled the animation phase, the
-        // render-object version was one frame behind: [0, 1, 2, 3, 4, 5].
         expect(animated, <int>[1, 2, 3, 4, 5, 6]);
-        expect(shown, animated);
+        // Where the render object builds the span, a request for decorations
+        // is answered at the start of the next frame. So a decoration that a
+        // ticker changes is one frame behind its animation. Where a widget
+        // builds the span, the request rebuilds the widget in the same frame.
+        expect(
+          shown,
+          layer == TextDecorationLayer.render
+              ? <int>[0, 1, 2, 3, 4, 5]
+              : animated,
+        );
       });
 
       SearchInPagePlugin makePlugin() {

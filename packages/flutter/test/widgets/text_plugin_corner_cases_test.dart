@@ -418,6 +418,24 @@ void main() {
       expect(plugin.lifecycle, <String>['add:hello world']);
       expect(_highlightedIn(tester, 'hello world'), <String>['hello']);
     });
+
+    testWidgets('exclude removes the exact type only', (WidgetTester tester) async {
+      final base = _WordPlugin('hello');
+      final sub = _OtherWordPlugin('world', color: _red);
+      await tester.pumpWidget(
+        _app(
+          TextPluginScope.multiple(
+            plugins: <TextPlugin>[base, sub],
+            child: const TextPluginScope.exclude(
+              types: <Type>{_WordPlugin},
+              child: Text('hello world'),
+            ),
+          ),
+        ),
+      );
+      expect(base.delegates, isEmpty);
+      expect(sub.texts, <String>['hello world']);
+    });
   });
 
   group('text in the chrome of an app (9.6)', () {

@@ -7,6 +7,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'defer_to_end_of_frame.dart';
+
 /// Represents a single spoken word token within a [TextDelegate].
 @immutable
 class ReadAloudWord {
@@ -231,7 +233,7 @@ class ReadAloudPlugin extends TextPlugin with ChangeNotifier {
       return;
     }
     _rebuildScheduled = true;
-    TextPlugin.deferToEndOfFrame(() {
+    deferToEndOfFrame(() {
       _rebuildScheduled = false;
       if (!_disposed) {
         _rebuildWords();
