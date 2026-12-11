@@ -162,8 +162,6 @@ class TextDelegate {
   // The plugin that this delegate belongs to.
   final TextPlugin _plugin;
 
-  bool _isDisposed = false;
-
   /// The plain text of the text, as the app wrote it.
   ///
   /// This is `toPlainText(includeSemanticsLabels: false)` of the [InlineSpan]
@@ -189,7 +187,7 @@ class TextDelegate {
   /// [TextPlugin.didUpdateText]. The attributes are asked for right after
   /// those.
   ///
-  /// After [TextPlugin.didRemoveText] this does nothing.
+  /// After [TextPlugin.didRemoveText] this has no effect.
   ///
   /// This must not be called from [TextPlugin.buildAttributes], which must
   /// not change state.
@@ -214,13 +212,7 @@ class TextDelegate {
       }
       return true;
     }());
-    if (!_isDisposed) {
-      _host._scheduleAttributes();
-    }
-  }
-
-  void _dispose() {
-    _isDisposed = true;
+    _host._scheduleAttributes();
   }
 }
 
@@ -359,7 +351,6 @@ mixin TextDelegateHostMixin on RenderBox {
     for (final MapEntry<TextPlugin, TextDelegate> entry in oldDelegates.entries) {
       if (!newDelegates.containsKey(entry.key)) {
         entry.key.didRemoveText(entry.value);
-        entry.value._dispose();
       }
     }
     for (final TextDelegate delegate in newDelegates.values.toList(growable: false)) {
@@ -383,7 +374,6 @@ mixin TextDelegateHostMixin on RenderBox {
     _attributes = null;
     for (final delegate in delegates) {
       delegate._plugin.didRemoveText(delegate);
-      delegate._dispose();
     }
   }
 
