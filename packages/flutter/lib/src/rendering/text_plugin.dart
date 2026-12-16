@@ -98,7 +98,11 @@ abstract class TextPlugin {
 ///
 /// A delegate is good from [TextPlugin.didAddText] to
 /// [TextPlugin.didRemoveText].
-class TextDelegate {
+///
+/// Only the framework creates a delegate, and this class cannot be extended
+/// or implemented. A test of a plugin uses a real text, for example a
+/// [RenderParagraph] that has the plugin.
+final class TextDelegate {
   TextDelegate._(this._host, this._plugin);
 
   final TextDelegateHostMixin _host;
