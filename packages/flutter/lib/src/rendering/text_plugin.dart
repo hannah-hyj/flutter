@@ -33,12 +33,12 @@ enum TextDecorationLayer {
 /// The [TextDecorationLayer] of a [TextPluginScope] that does not choose one.
 ///
 /// Experiment only. Tests set it to run the same test on both options. The
-/// initial value is [TextDecorationLayer.render], which is the proposed
-/// design. `--dart-define=TEXT_DECORATION_LAYER=widget` chooses the other.
+/// initial value is [TextDecorationLayer.widget], which is the proposed
+/// design. `--dart-define=TEXT_DECORATION_LAYER=render` chooses the other.
 TextDecorationLayer debugDefaultTextDecorationLayer =
-    const String.fromEnvironment('TEXT_DECORATION_LAYER') == 'widget'
-    ? TextDecorationLayer.widget
-    : TextDecorationLayer.render;
+    const String.fromEnvironment('TEXT_DECORATION_LAYER') == 'render'
+    ? TextDecorationLayer.render
+    : TextDecorationLayer.widget;
 
 /// Whether a decoration that only sets a background color is painted by the
 /// render object of the text, instead of being put into the span.
